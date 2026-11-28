@@ -5,11 +5,12 @@ import http from 'node:http';
 import { readFile, writeFile, readdir, mkdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUERTO = +(process.env.ATLAS_PUERTO || 4949);
-const CORTEX = process.env.ATLAS_CORTEX || 'C:\\Users\\ECHO-02\\Documents\\CORTEX';
+const CORTEX = process.env.ATLAS_CORTEX || path.join(os.homedir(), 'Documents', 'CORTEX');
 const CARPETA = 'Recorridos';
 const DESTINO = path.join(CORTEX, CARPETA);
 const WEB = path.join(RAIZ, 'docs');
