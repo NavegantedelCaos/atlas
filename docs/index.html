@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<title>ATLAS</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="iconos/icono-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body data-modo="tactico">
+<div id="mapa"></div>
+
+<!-- Barra de estado -->
+<header id="estado">
+  <span class="marca">ATLAS</span>
+  <span id="st-gps" class="st apagado">SIN GPS</span>
+  <span id="st-rec" class="st oculto"><i></i>REC</span>
+  <span id="st-cortex" class="st">CORTEX —</span>
+  <span id="st-hora" class="st hora">--:--</span>
+</header>
+
+<!-- Próxima maniobra -->
+<section id="maniobra" class="oculto" aria-live="polite">
+  <div class="icono" id="mn-icono"></div>
+  <div class="datos">
+    <div class="dist" id="mn-dist">—</div>
+    <div class="texto" id="mn-texto"></div>
+  </div>
+  <div class="luego oculto" id="mn-luego"><span>LUEGO</span><div id="mn-luego-icono"></div></div>
+</section>
+
+<!-- Aviso de radar -->
+<section id="radar" class="oculto" role="alert">
+  <div class="tipo">RADAR</div>
+  <div class="limite" id="rd-limite">—</div>
+  <div class="dist" id="rd-dist">—</div>
+  <div class="barra"><i id="rd-barra"></i></div>
+</section>
+
+<!-- Botones laterales -->
+<nav id="botones">
+  <button id="b-destino" title="Destino" aria-label="Destino">
+    <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+  </button>
+  <button id="b-noche" title="Modo nocturno rojo" aria-label="Modo nocturno">
+    <svg viewBox="0 0 24 24"><path d="M19 15.5A8 8 0 0 1 8.5 5a8 8 0 1 0 10.5 10.5Z"/></svg>
+  </button>
+  <button id="b-sigilo" title="Sigilo: solo la maniobra" aria-label="Sigilo">
+    <svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg>
+  </button>
+  <button id="b-viajes" title="Recorridos" aria-label="Recorridos">
+    <svg viewBox="0 0 24 24"><path d="M5 19c3-1 2-6 6-7s4-5 8-7"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg>
+  </button>
+  <button id="b-ajustes" title="Ajustes" aria-label="Ajustes">
+    <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+  </button>
+</nav>
+<button id="b-centrar" class="oculto">RECENTRAR</button>
+
+<!-- HUD inferior -->
+<footer id="hud">
+  <div class="vel">
+    <div id="hud-vel">0</div><small>KM/H</small>
+  </div>
+  <div class="eta oculto" id="hud-eta">
+    <div><b id="hud-llegada">--:--</b><small>LLEGADA</small></div>
+    <div><b id="hud-restante">—</b><small>DISTANCIA</small></div>
+    <div><b id="hud-tiempo">—</b><small>TIEMPO</small></div>
+    <button id="b-fin" aria-label="Terminar ruta">✕</button>
+  </div>
+  <div class="rumbo" id="hud-rumbo-caja"><b id="hud-rumbo">---</b><small>RUMBO</small></div>
+</footer>
+
+<!-- Sigilo -->
+<section id="sigilo" class="oculto">
+  <div class="icono" id="sg-icono"></div>
+  <div class="dist" id="sg-dist">—</div>
+  <div class="vel" id="sg-vel">0</div>
+  <small>TOCA DOS VECES PARA SALIR</small>
+</section>
+<div id="velo"></div>
+
+<!-- Panel: destino -->
+<section id="p-destino" class="panel oculto">
+  <div class="cab"><span>DESTINO</span><button class="cerrar" data-cerrar>✕</button></div>
+  <input id="buscar" type="search" placeholder="Dirección, lugar o coordenadas" autocomplete="off" enterkeyhint="search">
+  <ul id="resultados" class="lista"></ul>
+  <div class="sub">RECIENTES</div>
+  <ul id="recientes" class="lista"></ul>
+</section>
+
+<!-- Panel: recorridos -->
+<section id="p-viajes" class="panel oculto">
+  <div class="cab"><span>RECORRIDOS</span><button class="cerrar" data-cerrar>✕</button></div>
+  <div class="fila"><button id="b-rec">EMPEZAR A REGISTRAR</button><button id="b-sync">ENVIAR A CORTEX</button></div>
+  <p id="sync-msg" class="nota"></p>
+  <ul id="viajes" class="lista"></ul>
+</section>
+
+<!-- Panel: ajustes -->
+<section id="p-ajustes" class="panel oculto">
+  <div class="cab"><span>AJUSTES</span><button class="cerrar" data-cerrar>✕</button></div>
+  <label class="campo">DIRECCIÓN DEL PC (CORTEX)
+    <input id="aj-pc" type="url" placeholder="https://tu-pc.tu-red.ts.net:8443" autocomplete="off">
+  </label>
+  <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
+  <p id="aj-pc-msg" class="nota"></p>
+  <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz</span></label>
+  <label class="interruptor"><input type="checkbox" id="aj-radares"><span>Avisos de radar</span></label>
+  <label class="interruptor"><input type="checkbox" id="aj-auto"><span>Registrar recorridos solo</span></label>
+  <div class="sub">MODO DE COLOR</div>
+  <div class="segmentos" id="aj-modo">
+    <button data-v="auto">AUTO</button><button data-v="tactico">TÁCTICO</button><button data-v="nocturno">NOCTURNO</button>
+  </div>
+  <div class="sub">BRILLO</div>
+  <div class="segmentos" id="aj-brillo">
+    <button data-v="1">100</button><button data-v="0.7">70</button><button data-v="0.45">45</button>
+  </div>
+  <div class="sub">RADARES</div>
+  <p id="aj-radares-info" class="nota"></p>
+  <div class="fila"><button id="aj-actualizar">ACTUALIZAR AHORA</button></div>
+  <div class="sub">PRUEBAS</div>
+  <div class="fila"><button id="aj-simular">SIMULAR CONDUCCIÓN</button></div>
+  <p class="nota">Mapas y rutas: © OpenStreetMap, OpenFreeMap, OSRM y Photon. Radares: OpenStreetMap (ODbL). Los radares móviles no están incluidos.</p>
+</section>
+
+<div id="toast" class="oculto"></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
