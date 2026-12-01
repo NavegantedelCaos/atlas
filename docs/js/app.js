@@ -719,15 +719,15 @@ async function cargarVocesEleven() {
 $('aj-eleven-cargar').onclick = cargarVocesEleven;
 $('aj-eleven-voz').onchange = (e) => {
   A.vozEleven = e.target.value; A.nombreVozEleven = e.target.selectedOptions[0]?.textContent || ''; guardarAjustes(A); ponerEleven();
-  if (A.vozEleven) voz.decir('Asistente Atlas operativo. ¿Qué necesita?', true, true);
+  if (A.vozEleven) voz.decir('Atlas cero dos, operativo. ¿Qué necesita?', true, true);
 };
 $('aj-eleven-modelo').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.modeloEleven = v; guardarAjustes(A); ponerEleven(); pintarEleven(); };
-$('aj-eleven-vel').onclick = (e) => { const v = +e.target.dataset.v; if (!v) return; A.velEleven = v; guardarAjustes(A); ponerEleven(); pintarEleven(); voz.decir('Asistente Atlas operativo. ¿Qué necesita?', true, true); };
+$('aj-eleven-vel').onclick = (e) => { const v = +e.target.dataset.v; if (!v) return; A.velEleven = v; guardarAjustes(A); ponerEleven(); pintarEleven(); voz.decir('Atlas cero dos, operativo. ¿Qué necesita?', true, true); };
 $('aj-eleven-probar').onclick = async () => {
   const m = $('aj-eleven-msg');
   if (!voz.eleven.activa()) { m.textContent = 'Falta la clave o la voz.'; return; }
   m.textContent = 'Generando…';
-  try { await voz.eleven.audio('Atlas en línea. Gasolinera más barata a doce kilómetros. Cambio.'); m.textContent = 'Funciona. Escucha la prueba.'; voz.decir('Atlas en línea. Gasolinera más barata a doce kilómetros. Cambio.', true, true); }
+  try { await voz.eleven.audio('Atlas cero dos en línea. Gasolinera más barata a doce kilómetros. Cambio.'); m.textContent = 'Funciona. Escucha la prueba.'; voz.decir('Atlas cero dos en línea. Gasolinera más barata a doce kilómetros. Cambio.', true, true); }
   catch (e) { m.textContent = e.message; }
 };
 $('aj-probar-voz').onclick = () => decir(voz.mensaje('radar', { distancia: hablarDistancia(400), metros: 400, limite: 80 }), true);

@@ -52,7 +52,7 @@
     <svg viewBox="0 0 24 24"><g id="aguja"><path d="M12 2.5 15.5 12h-7Z" class="n"/><path d="M12 21.5 8.5 12h7Z"/></g></svg>
     <span id="norte-modo">RUMBO</span>
   </button>
-  <button id="b-voz" title="Hablar con ATLAS: «búscame una gasolinera»" aria-label="Asistente de voz">
+  <button id="b-voz" title="Hablar con ATLAS 02: «búscame una gasolinera»" aria-label="Asistente de voz">
     <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
   </button>
   <button id="b-destino" title="Destino" aria-label="Destino">
@@ -128,7 +128,7 @@
 
 <!-- Panel: asistente de voz -->
 <section id="p-asistente" class="panel oculto">
-  <div class="cab"><span>ATLAS · VOZ</span><span id="as-estado" class="as-estado"></span><button class="cerrar" id="as-cerrar">✕</button></div>
+  <div class="cab"><span>ATLAS 02 · ASISTENTE</span><span id="as-estado" class="as-estado"></span><button class="cerrar" id="as-cerrar">✕</button></div>
   <p id="as-oido" class="as-oido"></p>
   <p id="as-resp" class="as-resp"></p>
   <ul id="as-lista" class="lista"></ul>
@@ -172,7 +172,8 @@
   </label>
   <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
   <p id="aj-pc-msg" class="nota"></p>
-  <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz</span></label>
+  <div class="sub">ATLAS 01 · VOZ DE NAVEGACIÓN</div>
+  <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz de navegación (ATLAS 01)</span></label>
   <div class="sub">ESTILO DE VOZ</div>
   <div class="segmentos" id="aj-estilo-voz">
     <button data-v="radio">RADIO</button><button data-v="normal">NORMAL</button>
@@ -181,13 +182,13 @@
     <select id="aj-nombre-voz"></select>
   </label>
   <div class="fila"><button id="aj-probar-voz">PROBAR VOZ</button></div>
-  <div class="sub">ASISTENTE DE VOZ · 1. CEREBRO (GEMINI)</div>
+  <div class="sub">ATLAS 02 · ASISTENTE · 1. CEREBRO (GEMINI)</div>
   <label class="campo">CLAVE DE GEMINI (EMPIEZA POR AIza)
     <input id="aj-gemini" type="password" placeholder="Pega aquí la clave de aistudio.google.com" autocomplete="off" spellcheck="false">
   </label>
   <div class="fila"><button id="aj-probar-ia">PROBAR CLAVE</button></div>
   <p id="aj-ia-msg" class="nota">Sin clave entiende las órdenes básicas (gasolinera, hotel, restaurante, llévame a…). Con clave puedes hablarle libre. La clave se guarda solo en este móvil.</p>
-  <div class="sub">ASISTENTE DE VOZ · 2. VOZ (ELEVENLABS)</div>
+  <div class="sub">ATLAS 02 · ASISTENTE · 2. VOZ (ELEVENLABS)</div>
   <label class="campo">CLAVE DE ELEVENLABS (EMPIEZA POR sk_)
     <input id="aj-eleven" type="password" placeholder="elevenlabs.io › perfil › API Keys" autocomplete="off" spellcheck="false">
   </label>
