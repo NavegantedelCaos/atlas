@@ -17,4 +17,5 @@ export const Despierta = plugin('KeepAwake');
 export const VozNativa = plugin('TextToSpeech');
 export const Enlace = plugin('Enlace'); // ubicaciones compartidas desde otras apps
 export const Escucha = plugin('Escucha'); // reconocimiento de voz (asistente)
+export const Actualizar = plugin('Actualizar'); // botón ACTUALIZAR
 export const HttpNativo = nativa ? CapacitorHttp : null; // HTTP sin CORS (enlaces cortos de Maps)

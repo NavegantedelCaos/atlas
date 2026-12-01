@@ -9,6 +9,7 @@ import * as voz from './voz.js';
 import { nativa, GeoNativo, Despierta, Enlace, HttpNativo } from './nativo.js';
 import { analizar, resolver } from './enlace.js';
 import * as pie from './pie.js';
+import * as actualizacion from './actualizar.js';
 import { mgrs, textoUtm, textoGrados } from './coords.js';
 import * as asistente from './asistente.js';
 
@@ -670,6 +671,7 @@ function pintarAjustes() {
   $('aj-gemini').value = A.claveGemini || '';
   pintarEleven();
   document.querySelectorAll('#aj-combustible button').forEach((b) => b.classList.toggle('activo', b.dataset.v === (A.combustible || 'gasoleoA')));
+  infoApp();
   $('aj-pc').value = A.pc; $('aj-voz').checked = A.voz; $('aj-radares').checked = A.radares; $('aj-auto').checked = A.autoRegistro;
   document.querySelectorAll('#aj-modo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modo));
   document.querySelectorAll('#aj-estilo-voz button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.estiloVoz));
@@ -746,6 +748,37 @@ $('aj-actualizar').onclick = async () => {
   try { await radares.actualizarSiToca(true); ponerDatos(map, 'radares', radares.geojson()); pintarAjustes(); aviso('Radares actualizados'); }
   catch (e) { $('aj-radares-info').textContent = e.message; }
 };
+// ───────────────── Actualizar la app (botón en Ajustes y aviso al arrancar)
+async function infoApp() {
+  const yo = await actualizacion.instalada();
+  $('aj-app-info').textContent = yo ? `Instalada: v${yo.nombre}` : 'Versión web: se actualiza sola al recargar.';
+}
+$('aj-app').onclick = async () => {
+  const b = $('aj-app'), info = $('aj-app-info');
+  if (!nativa) { info.textContent = 'Recargando…'; try { (await navigator.serviceWorker?.getRegistration())?.update(); } catch {} return location.reload(); }
+  b.disabled = true; info.textContent = 'Buscando versión nueva…';
+  try {
+    const c = await actualizacion.comprobar();
+    if (!c.ultima) { info.textContent = 'No se pudo consultar (¿sin conexión?)'; return; }
+    if (!c.nueva) { info.textContent = `Ya tienes la última: v${c.instalada?.nombre || c.ultima.nombre}`; return; }
+    info.textContent = `Descargando v${c.ultima.nombre}…`;
+    await actualizacion.instalar(c.ultima, (p) => { if (p >= 0) info.textContent = `Descargando v${c.ultima.nombre}… ${p}%`; });
+    info.textContent = `Pulsa «Actualizar» en el aviso de Android para instalar v${c.ultima.nombre}`;
+  } catch (e) {
+    info.textContent = e?.message || 'No se pudo actualizar';
+  } finally { b.disabled = false; }
+};
+// Al arrancar (como mucho cada 6 h): si hay versión nueva, se avisa.
+if (nativa && Date.now() - (A.ultimaComprobacion || 0) > 6 * 3600e3) {
+  setTimeout(async () => {
+    try {
+      const c = await actualizacion.comprobar();
+      A.ultimaComprobacion = Date.now(); guardarAjustes(A);
+      if (c.nueva) aviso(`Hay una versión nueva de ATLAS (v${c.ultima.nombre}): Ajustes › ACTUALIZAR ATLAS`);
+    } catch {}
+  }, 8000);
+}
+
 $('aj-simular').onclick = () => { cerrarPaneles(); simulador ? pararSimulador() : simular(); };
 
 // ───────────────── Simulador (pruebas en casa)
