@@ -3,13 +3,13 @@
 
 export const PALETAS = {
   tactico: {
-    fondo: '#040605', agua: '#06121a', verde: '#07100b', urbano: '#080b09',
+    fondo: '#040605', agua: '#06121a', verde: '#07100b', urbano: '#080b09', edificio: '#0e1511', edificioBorde: '#1b2a21',
     viaMenor: '#151b17', viaSecundaria: '#1f2922', viaPrincipal: '#2b3a30', autovia: '#3a5244',
     borde: '#020302', limite: '#1d2a22', texto: '#5f7a68', textoFuerte: '#8fb09a', halo: '#020302',
     ruta: '#2ee07a', rutaBorde: '#04170b', radar: '#ffb000', yo: '#e9fff1',
   },
   nocturno: {
-    fondo: '#000000', agua: '#050102', verde: '#030000', urbano: '#030000',
+    fondo: '#000000', agua: '#050102', verde: '#030000', urbano: '#030000', edificio: '#0b0201', edificioBorde: '#1f0503',
     viaMenor: '#140302', viaSecundaria: '#1e0503', viaPrincipal: '#2a0804', autovia: '#3a0b05',
     borde: '#000000', limite: '#1a0402', texto: '#5a170d', textoFuerte: '#8a2414', halo: '#000000',
     ruta: '#d8341a', rutaBorde: '#1a0300', radar: '#ff7a1a', yo: '#ff6a4a',
@@ -41,6 +41,11 @@ export function estilo(nombre = 'tactico') {
         paint: { 'fill-color': p.urbano } },
       { id: 'verde', type: 'fill', source: 'osm', 'source-layer': 'park', paint: { 'fill-color': p.verde } },
       { id: 'agua', type: 'fill', source: 'osm', 'source-layer': 'water', paint: { 'fill-color': p.agua } },
+      // Edificios en ciudad: bloques con borde fino, visibles al acercarse (zoom 14+).
+      { id: 'edificios', type: 'fill', source: 'osm', 'source-layer': 'building', minzoom: 14,
+        paint: { 'fill-color': p.edificio, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, 1] } },
+      { id: 'edificios-borde', type: 'line', source: 'osm', 'source-layer': 'building', minzoom: 15,
+        paint: { 'line-color': p.edificioBorde, 'line-width': 0.6 } },
       { id: 'limites', type: 'line', source: 'osm', 'source-layer': 'boundary', filter: ['<=', ['get', 'admin_level'], 4],
         paint: { 'line-color': p.limite, 'line-dasharray': [3, 3], 'line-width': 0.8 } },
       via('via-menor', ['minor', 'service'], p.viaMenor, 1.1, 12),

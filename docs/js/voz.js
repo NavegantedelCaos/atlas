@@ -192,7 +192,7 @@ function clipManiobra(paso) {
   const lado = (der, izq) => (/right/.test(m) ? der : /left/.test(m) ? izq : 'recto');
   if (t === 'arrive') return 'vista';
   if (t === 'depart') return null;
-  if (t === 'roundabout' || t === 'rotary') return exit >= 1 && exit <= 5 ? 'rot' + exit : null;
+  if ((t === 'roundabout' || t === 'rotary' || t === 'roundabout turn') && exit) return exit >= 1 && exit <= 5 ? 'rot' + exit : null;
   if (t === 'off ramp') return 'salida';
   if (t === 'on ramp' || t === 'merge') return 'incorporese';
   if (t === 'fork') return lado('mdcha', 'mizq');
