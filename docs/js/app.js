@@ -105,6 +105,8 @@ document.getElementById('velo').style.opacity = String(1 - (A.brillo || 1));
 
 // ───────────────── Voz y pitidos (ver voz.js)
 voz.configurar({ activa: A.voz, estilo: A.estiloVoz, nombre: A.nombreVoz });
+// Voz del asistente elegida por Oscar en ElevenLabs (se usa si no se ha elegido otra en Ajustes).
+if (!A.vozEleven) { A.vozEleven = 'D7I2HwFziMijSEmGmxxN'; A.nombreVozEleven = 'Voz del asistente (elegida)'; guardarAjustes(A); }
 const ponerEleven = () => voz.eleven.configurar({ clave: A.claveEleven, vozId: A.vozEleven, modelo: A.modeloEleven, velocidad: +A.velEleven || 0.9 });
 ponerEleven();
 voz.cargarGrabadas(); // frases grabadas con efecto de radio, si las hay
