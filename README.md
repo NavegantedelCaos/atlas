@@ -25,5 +25,12 @@ Límites: sin tráfico en tiempo real; sin radares móviles (no hay fuente abier
 - `Iniciar servidor ATLAS.cmd` arranca el servidor (puerto 4949).
 - Para recibir viajes fuera de casa: `tailscale serve --bg --https=8443 4949` y usar `https://<pc>.<red>.ts.net:8443` en el móvil.
 
+## Voz
+Ajustes → **Estilo de voz**: RADIO (por defecto: estática al abrir canal, frases de operador y pitido de cierre) o NORMAL. En **Voz del sistema** se elige cualquier voz española instalada en el móvil; **Probar voz** la escucha.
+
+## Enlaces
+- `?destino=Burgos` abre la app y arranca la ruta al primer resultado.
+- `?pc=https://…` guarda la dirección del PC.
+
 ## Pruebas
-Ajustes → **Simular conducción** recorre la ruta elegida sin moverse de casa.
+Ajustes → **Simular conducción** recorre la ruta elegida sin moverse de casa. Lo simulado no se graba ni se envía a Cortex. Los recorridos pendientes se pueden borrar desde **Recorridos**.

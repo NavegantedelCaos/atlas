@@ -28,7 +28,7 @@ export const kvLeer = (k) => tx('kv', 'readonly', (s) => s.get(k));
 export const kvGuardar = (k, v) => tx('kv', 'readwrite', (s) => s.put(v, k));
 
 // Ajustes en localStorage (con protección por si no está disponible).
-const PRED = { pc: '', voz: true, radares: true, autoRegistro: true, modo: 'auto', recientes: [] };
+const PRED = { pc: '', voz: true, radares: true, autoRegistro: true, modo: 'auto', recientes: [], estiloVoz: 'radio', nombreVoz: '' };
 export function ajustes() {
   try { return { ...PRED, ...JSON.parse(localStorage.getItem('atlas-ajustes') || '{}') }; } catch { return { ...PRED }; }
 }

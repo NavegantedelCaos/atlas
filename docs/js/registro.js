@@ -109,6 +109,9 @@ export async function sincronizar(pc) {
   return { enviados, pendientes: pendientes.length - enviados, error };
 }
 
+// Borra del móvil un recorrido (por ejemplo, uno de prueba) para que no se envíe.
+export const borrar = (id) => borrarViaje(id);
+
 export async function listaViajes() {
   return (await leerViajes()).filter((v) => v.estado !== 'abierto').sort((a, b) => b.inicio - a.inicio);
 }

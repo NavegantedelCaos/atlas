@@ -1,7 +1,7 @@
 // ATLAS · trabajador de servicio: la app abre sin cobertura; las teselas vistas quedan en caché.
-const VERSION = 'atlas-0.1.0';
+const VERSION = 'atlas-0.2.0';
 const APP = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'iconos/icono.svg', 'iconos/icono-192.png',
-  'js/app.js', 'js/mapa.js', 'js/ruta.js', 'js/geo.js', 'js/radares.js', 'js/radares-nucleo.mjs', 'js/registro.js', 'js/almacen.js',
+  'js/app.js', 'js/mapa.js', 'js/ruta.js', 'js/geo.js', 'js/radares.js', 'js/radares-nucleo.mjs', 'js/registro.js', 'js/almacen.js', 'js/voz.js',
   'datos/radares-es.json',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 const TESELAS = 'atlas-teselas';
