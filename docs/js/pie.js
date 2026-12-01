@@ -89,6 +89,7 @@ export const MARCADOR_PIE = `<svg viewBox="0 0 64 64"><defs><radialGradient id="
 // ───────────────── Capas del mapa (se vuelven a poner al cambiar de estilo)
 export function capas(map, modo) {
   const p = PALETAS[modo] || PALETAS.tactico;
+  capasPuntos(map, modo); // rastro a pie, BASE y COCHE
   const vacio = { type: 'FeatureCollection', features: [] };
   map.__anchoRuta = map.getPaintProperty('ruta', 'line-width'); map.__anchoBorde = map.getPaintProperty('ruta-borde', 'line-width');
   if (map.__pie) rutaFina(map, true);
@@ -156,3 +157,73 @@ export const lineaWp = (pos, w) => (pos && w)
   : { type: 'FeatureCollection', features: [] };
 
 export { distancia };
+
+// ───────────────── Rastro a pie y cronómetro (se guardan en el móvil: sobreviven a cerrar la app)
+const CLAVE = 'atlas-pie';
+const estado = (() => {
+  try { return { rastro: [], inicio: null, acumulado: 0, pausado: false, ...JSON.parse(localStorage.getItem(CLAVE) || '{}') }; }
+  catch { return { rastro: [], inicio: null, acumulado: 0, pausado: false }; }
+})();
+let sinGuardar = 0;
+function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(estado)); } catch {} sinGuardar = 0; }
+
+// Añade un punto al rastro si te has movido más de 6 m (y con buena precisión). Arranca el cronómetro.
+export function anotar(p, t, precisionGps) {
+  if (precisionGps > 35) return false;
+  if (!estado.pausado && estado.inicio == null) { estado.inicio = t; guardar(); }
+  const u = estado.rastro[estado.rastro.length - 1];
+  if (u && distancia([u[0], u[1]], p) < 6) return false;
+  estado.rastro.push([+p[0].toFixed(6), +p[1].toFixed(6), t]);
+  if (estado.rastro.length > 5000) estado.rastro.splice(0, estado.rastro.length - 5000);
+  if (++sinGuardar >= 5) guardar();
+  return true;
+}
+export const geojsonRastro = () => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: estado.rastro.map((q) => [q[0], q[1]]) } });
+export function recorrido() {
+  let d = 0; const r = estado.rastro;
+  for (let i = 1; i < r.length; i++) d += distancia(r[i - 1], r[i]);
+  return d;
+}
+// Ritmo en segundos por km con lo andado en los últimos ~3 minutos (null si estás parado).
+export function ritmo(ahora = Date.now()) {
+  const r = estado.rastro; if (r.length < 2) return null;
+  let d = 0, i = r.length - 1;
+  while (i > 0 && ahora - r[i - 1][2] < 180000) { d += distancia(r[i - 1], r[i]); i--; }
+  const seg = (r[r.length - 1][2] - r[i][2]) / 1000;
+  if (ahora - r[r.length - 1][2] > 30000 || d < 40 || seg < 20) return null;
+  return seg / (d / 1000);
+}
+export function crono(ahora = Date.now()) {
+  return estado.acumulado + (estado.inicio != null && !estado.pausado ? ahora - estado.inicio : 0);
+}
+export const cronoPausado = () => estado.pausado;
+export function alternarCrono(ahora = Date.now()) {
+  if (estado.pausado) { estado.pausado = false; estado.inicio = ahora; }
+  else { estado.acumulado = crono(ahora); estado.inicio = null; estado.pausado = true; }
+  guardar();
+}
+export function reiniciar() { estado.rastro = []; estado.inicio = null; estado.acumulado = 0; estado.pausado = false; guardar(); }
+export const formatoCrono = (ms) => { const s = Math.floor(ms / 1000); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, '0')).join(':'); };
+export const formatoRitmo = (s) => s == null || s > 3600 ? '--:--' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+addEventListener('pagehide', guardar);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && guardar());
+
+// ───────────────── Puntos fijos: BASE (la marcas tú) y COCHE (se guarda solo al pasar de coche a pie)
+export function geojsonPuntos(A) {
+  const f = [];
+  if (A.base) f.push({ type: 'Feature', properties: { nombre: 'BASE', tipo: 'base' }, geometry: { type: 'Point', coordinates: A.base.coords } });
+  if (A.coche) f.push({ type: 'Feature', properties: { nombre: 'COCHE', tipo: 'coche' }, geometry: { type: 'Point', coordinates: A.coche.coords } });
+  return { type: 'FeatureCollection', features: f };
+}
+export function capasPuntos(map, modo) {
+  const p = PALETAS[modo] || PALETAS.tactico;
+  for (const id of ['rastro-pie', 'puntos-pie']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: map.__datos?.[id] || { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'rastro-pie', type: 'line', source: 'rastro-pie', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': p.textoFuerte, 'line-opacity': 0.7, 'line-width': 2, 'line-dasharray': [0.5, 2] } }, 'ruta-borde');
+  map.addLayer({ id: 'puntos-pie', type: 'circle', source: 'puntos-pie',
+    paint: { 'circle-radius': 7, 'circle-color': p.fondo, 'circle-stroke-color': p.radar, 'circle-stroke-width': 2.5, 'circle-pitch-alignment': 'viewport' } });
+  map.addLayer({ id: 'puntos-pie-nombre', type: 'symbol', source: 'puntos-pie',
+    layout: { 'text-field': ['get', 'nombre'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-offset': [0, -1.5],
+      'text-allow-overlap': true, 'text-ignore-placement': true, 'text-letter-spacing': 0.15, 'text-pitch-alignment': 'viewport' },
+    paint: { 'text-color': p.radar, 'text-halo-color': p.halo, 'text-halo-width': 2 } });
+}

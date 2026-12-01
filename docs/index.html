@@ -57,6 +57,9 @@
   </button>
   <button id="b-perfil" title="Coche / a pie" aria-label="Coche o a pie"></button>
   <button id="b-vista" class="solo-pie" title="Vista de águila (2D) o 3D esquemática" aria-label="Vista 2D o 3D">2D</button>
+  <button id="b-base" class="solo-pie" title="Base, coche, rastro y cronómetro" aria-label="Base">
+    <svg viewBox="0 0 24 24"><path d="M6 21V3M6 4h11l-2.5 4L17 12H6"/></svg>
+  </button>
   <button id="b-noche" title="Modo nocturno rojo" aria-label="Modo nocturno">
     <svg viewBox="0 0 24 24"><path d="M19 15.5A8 8 0 0 1 8.5 5a8 8 0 1 0 10.5 10.5Z"/></svg>
   </button>
@@ -75,7 +78,7 @@
 <!-- HUD inferior -->
 <footer id="hud">
   <div class="vel">
-    <div id="hud-vel">0</div><small>KM/H</small>
+    <div id="hud-vel">0</div><small id="hud-vel-ud">KM/H</small>
   </div>
   <div class="eta oculto" id="hud-eta">
     <div><b id="hud-llegada">--:--</b><small>LLEGADA</small></div>
@@ -85,6 +88,13 @@
   </div>
   <div class="rumbo" id="hud-rumbo-caja"><b id="hud-rumbo">---</b><small>RUMBO</small></div>
 </footer>
+
+<!-- Datos a pie: coordenadas, cronómetro y distancia andada -->
+<section id="pie-datos" class="solo-pie">
+  <div class="coord" id="pd-coord" title="Toca para cambiar MGRS / UTM">—</div>
+  <div class="grados" id="pd-grados">—</div>
+  <div class="fila-datos"><span id="pd-crono-caja"><b id="pd-crono">00:00:00</b> CRONO</span><span><b id="pd-dist">0 m</b> ANDADO</span></div>
+</section>
 
 <!-- Sigilo -->
 <section id="sigilo" class="oculto">
@@ -103,6 +113,18 @@
   <ul id="resultados" class="lista"></ul>
   <div class="sub">RECIENTES</div>
   <ul id="recientes" class="lista"></ul>
+</section>
+
+<!-- Panel: base -->
+<section id="p-base" class="panel oculto">
+  <div class="cab"><span>BASE</span><button class="cerrar" data-cerrar>✕</button></div>
+  <p id="base-info" class="nota"></p>
+  <div class="fila"><button id="b-marcar-base">MARCAR BASE AQUÍ</button><button id="b-ir-base">RETORNO A BASE</button></div>
+  <div class="fila"><button id="b-ir-coche">VOLVER AL COCHE</button><button id="b-borrar-base">BORRAR BASE</button></div>
+  <p class="nota">La base y el coche se guardan en el móvil aunque cierres la app. El coche se apunta solo al pasar de COCHE a A PIE.</p>
+  <div class="sub">RASTRO Y CRONÓMETRO</div>
+  <p id="crono-info" class="nota"></p>
+  <div class="fila"><button id="b-crono">PAUSAR CRONO</button><button id="b-reiniciar">REINICIAR CRONO Y RASTRO</button></div>
 </section>
 
 <!-- Panel: recorridos -->

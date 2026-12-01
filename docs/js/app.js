@@ -9,6 +9,7 @@ import * as voz from './voz.js';
 import { nativa, GeoNativo, Despierta, Enlace, HttpNativo } from './nativo.js';
 import { analizar, resolver } from './enlace.js';
 import * as pie from './pie.js';
+import { mgrs, textoUtm, textoGrados } from './coords.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
@@ -52,7 +53,14 @@ const FLECHA = elYo.innerHTML;
 
 // ───────────────── Coche / a pie
 function ponerPerfil(p, avisar = true) {
-  aPie = p === 'pie'; A.perfil = aPie ? 'pie' : 'coche'; guardarAjustes(A);
+  // Al bajarte del coche (de COCHE a A PIE) se apunta dónde lo has dejado.
+  const aparcar = avisar && !aPie && p === 'pie' && pos && !simulador;
+  aPie = p === 'pie'; A.perfil = aPie ? 'pie' : 'coche';
+  if (aparcar) A.coche = { coords: pos, fecha: Date.now() };
+  guardarAjustes(A);
+  ponerDatos(map, 'puntos-pie', pie.geojsonPuntos(A));
+  ponerDatos(map, 'rastro-pie', aPie ? pie.geojsonRastro() : { type: 'FeatureCollection', features: [] });
+  $('hud-vel-ud').textContent = aPie ? 'MIN/KM' : 'KM/H';
   document.body.classList.toggle('pie', aPie);
   elYo.innerHTML = aPie ? pie.MARCADOR_PIE : FLECHA;
   elYo.classList.toggle('yo-pie', aPie);
@@ -64,7 +72,8 @@ function ponerPerfil(p, avisar = true) {
   pie.rutaFina(map, aPie);
   $('b-vista').textContent = A.vista3d ? '3D' : '2D';
   if (!aPie) { ponerDatos(map, 'waypoints', { type: 'FeatureCollection', features: [] }); ponerDatos(map, 'linea-wp', pie.lineaWp()); }
-  if (avisar) aviso(aPie ? 'Modo a pie' : 'Modo coche');
+  if (avisar) aviso(aPie ? (aparcar ? 'Modo a pie · posición del coche guardada' : 'Modo a pie') : 'Modo coche');
+  pintarDatosPie();
   if (ruta && destino && avisar) irA(destino, true); // misma ruta con el otro perfil
   else if (siguiendo) seguir();
 }
@@ -163,8 +172,11 @@ async function nuevaPosicion(p, velocidad, rumboGps, acc, t) {
   $('st-gps').className = 'st ' + (acc < 30 ? 'ok' : '');
   marcador.setLngLat(p); if (!marcador._map) marcador.addTo(map);
   if (!aPie && rumboActual != null) marcador.setRotation(rumboActual);
+  // A pie: rastro de lo andado (las posiciones simuladas no cuentan).
+  if (aPie && !simulador && pie.anotar(p, t, acc)) ponerDatos(map, 'rastro-pie', pie.geojsonRastro());
   const kmh = Math.round(vel * 3.6);
   $('hud-vel').textContent = kmh; $('sg-vel').textContent = kmh;
+  pintarDatosPie();
   $('hud-rumbo').textContent = rumboActual == null ? '---' : String(Math.round(rumboActual)).padStart(3, '0') + '°';
 
   if (siguiendo) seguir();
@@ -214,7 +226,7 @@ async function irA(lugar, cambioPerfil = false) {
   ponerWaypoints();
   ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
   ponerDatos(map, 'destino', { type: 'Feature', geometry: { type: 'Point', coordinates: lugar.coords } });
-  A.recientes = [lugar, ...A.recientes.filter((r) => r.nombre !== lugar.nombre)].slice(0, 8); guardarAjustes(A);
+  if (!lugar.fijo) A.recientes = [lugar, ...A.recientes.filter((r) => r.nombre !== lugar.nombre)].slice(0, 8); guardarAjustes(A);
   if (!simulador && !cambioPerfil && !registro.estado()) { registro.empezar(Date.now(), lugar.nombre); pintarRec(); }
   $('maniobra').classList.remove('oculto'); $('hud-eta').classList.remove('oculto'); $('hud').classList.add('navegando');
   siguiendo = true; $('b-centrar').classList.add('oculto');
@@ -239,7 +251,12 @@ function guiar() {
   const pr = progreso(ruta, pos || ruta.coords[0]);
   const paso = pr.paso, m = pr.hastaManiobra;
   ultimoPr = pr;
-  if (aPie) pintarWaypoint(pr);
+  if (aPie) {
+    pintarWaypoint(pr);
+    // Llegada y tiempo con TU ritmo de las últimas calles (si no hay, el del servidor de rutas).
+    const rt = pie.ritmo();
+    if (rt) { const s = (pr.restante / 1000) * rt; $('hud-llegada').textContent = hora(new Date(Date.now() + s * 1000)); $('hud-tiempo').textContent = formatoDuracion(s); }
+  }
   $('mn-icono').innerHTML = iconoManiobra(paso); $('sg-icono').innerHTML = iconoManiobra(paso);
   $('mn-dist').textContent = formatoDistancia(m); $('sg-dist').textContent = formatoDistancia(m);
   $('mn-texto').textContent = paso.texto;
@@ -252,7 +269,7 @@ function guiar() {
 
   if (!pos) return;
   // Llegada
-  if (pr.restante < 30 || (paso.maneuver.type === 'arrive' && m < 25)) return terminarRuta(true);
+  if (pr.restante < (aPie ? 12 : 30) || (paso.maneuver.type === 'arrive' && m < (aPie ? 10 : 25))) return terminarRuta(true);
   // Desvío: tres posiciones seguidas lejos de la ruta → recalcular.
   const margen = aPie ? 25 + Math.min(precision || 10, 30) : 45 + Math.min(precision || 10, 40);
   desvios = pr.desvio > margen ? desvios + 1 : 0;
@@ -443,6 +460,45 @@ $('b-fin').onclick = () => terminarRuta(false);
 $('b-viajes').onclick = () => { abrirPanel('p-viajes'); pintarViajes(); };
 $('aj-vib-izq').onclick = () => pie.vibrar('izq', 2);
 $('aj-vib-dcha').onclick = () => pie.vibrar('dcha', 2);
+// ───────────────── A pie: coordenadas, cronómetro, ritmo, base y coche
+let formatoCoord = A.formatoCoord === 'utm' ? 'utm' : 'mgrs';
+function pintarDatosPie() {
+  if (!aPie) return;
+  if (pos) {
+    $('pd-coord').textContent = formatoCoord === 'utm' ? textoUtm(pos[1], pos[0]) : mgrs(pos[1], pos[0]);
+    $('pd-grados').textContent = textoGrados(pos[1], pos[0]) + (precision ? `  ±${Math.round(precision)} m` : '');
+  }
+  $('pd-crono').textContent = pie.formatoCrono(pie.crono());
+  $('pd-crono-caja').classList.toggle('pausado', pie.cronoPausado());
+  $('pd-dist').textContent = formatoDistancia(pie.recorrido());
+  $('hud-vel').textContent = pie.formatoRitmo(pie.ritmo());
+}
+setInterval(pintarDatosPie, 1000);
+$('pd-coord').onclick = () => { formatoCoord = formatoCoord === 'mgrs' ? 'utm' : 'mgrs'; A.formatoCoord = formatoCoord; guardarAjustes(A); pintarDatosPie(); };
+$('pd-crono-caja').onclick = () => { pie.alternarCrono(); pintarDatosPie(); pintarBase(); };
+function pintarBase() {
+  const linea = (nombre, x) => {
+    if (!x) return `${nombre}: sin marcar.`;
+    const d = pos ? ` · a ${formatoDistancia(distancia(pos, x.coords))}, rumbo ${pie.azimut(pos, x.coords).grados}` : '';
+    return `${nombre}: ${mgrs(x.coords[1], x.coords[0])} (${new Date(x.fecha).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})${d}`;
+  };
+  $('base-info').innerHTML = ''; [linea('BASE', A.base), linea('COCHE', A.coche)].forEach((t) => { const d = document.createElement('div'); d.textContent = t; $('base-info').appendChild(d); });
+  $('b-ir-base').disabled = !A.base; $('b-borrar-base').disabled = !A.base; $('b-ir-coche').disabled = !A.coche;
+  $('crono-info').textContent = `Crono ${pie.formatoCrono(pie.crono())}${pie.cronoPausado() ? ' (en pausa)' : ''} · andado ${formatoDistancia(pie.recorrido())} · ritmo ${pie.formatoRitmo(pie.ritmo())} min/km`;
+  $('b-crono').textContent = pie.cronoPausado() ? 'REANUDAR CRONO' : 'PAUSAR CRONO';
+}
+$('b-base').onclick = () => { abrirPanel('p-base'); pintarBase(); };
+$('b-marcar-base').onclick = () => {
+  if (!pos) return aviso('Sin GPS: no puedo marcar la base');
+  if (A.base && !confirm('¿Cambiar la base a tu posición actual?')) return;
+  A.base = { coords: pos, fecha: Date.now() }; guardarAjustes(A);
+  ponerDatos(map, 'puntos-pie', pie.geojsonPuntos(A)); pintarBase(); aviso('Base marcada'); pie.vibrar('llegada');
+};
+$('b-borrar-base').onclick = () => { if (!confirm('¿Borrar la base?')) return; A.base = null; guardarAjustes(A); ponerDatos(map, 'puntos-pie', pie.geojsonPuntos(A)); pintarBase(); };
+$('b-ir-base').onclick = () => A.base && irA({ nombre: 'BASE', titulo: 'BASE', coords: A.base.coords, fijo: true });
+$('b-ir-coche').onclick = () => A.coche && irA({ nombre: 'COCHE', titulo: 'COCHE', coords: A.coche.coords, fijo: true });
+$('b-crono').onclick = () => { pie.alternarCrono(); pintarBase(); pintarDatosPie(); };
+$('b-reiniciar').onclick = () => { if (!confirm('¿Poner a cero el cronómetro y borrar el rastro?')) return; pie.reiniciar(); ponerDatos(map, 'rastro-pie', pie.geojsonRastro()); pintarBase(); pintarDatosPie(); };
 $('b-perfil').onclick = () => ponerPerfil(aPie ? 'coche' : 'pie');
 document.querySelectorAll('.sel-perfil').forEach((s) => (s.onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v && v !== A.perfil) ponerPerfil(v); }));
 $('b-vista').onclick = () => { A.vista3d = !A.vista3d; guardarAjustes(A); pie.ponerVista3d(map, aPie && A.vista3d); $('b-vista').textContent = A.vista3d ? '3D' : '2D'; recentrar(); };
