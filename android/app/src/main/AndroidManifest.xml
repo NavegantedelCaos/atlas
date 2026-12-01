@@ -22,13 +22,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- «Compartir» una ubicación desde Google Maps u otra app (texto con nombre y enlace). -->
-            <intent-filter android:label="Ir con ATLAS">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-
             <!-- Enlaces de ubicación y navegación (geo:, google.navigation:). -->
             <intent-filter android:label="Ir con ATLAS">
                 <action android:name="android.intent.action.VIEW" />
@@ -59,6 +52,22 @@
                 <data android:pathPrefix="/maps" />
             </intent-filter>
 
+        </activity>
+
+        <!-- «Compartir» una ubicación desde Google Maps u otra app (texto con nombre y enlace). -->
+        <activity
+            android:name=".CompartirActivity"
+            android:label="Ir con ATLAS"
+            android:icon="@mipmap/ic_launcher"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
         </activity>
 
         <provider
