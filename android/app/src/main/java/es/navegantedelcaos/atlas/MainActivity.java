@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(EnlacePlugin.class); // ubicaciones que llegan de otras apps
         super.onCreate(savedInstanceState);
         // La voz y los pitidos suenan aunque nadie toque la pantalla (p. ej. al abrirse con el Bluetooth del coche).
         if (getBridge() != null && getBridge().getWebView() != null) {
