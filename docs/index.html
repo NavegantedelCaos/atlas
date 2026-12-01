@@ -142,6 +142,17 @@
 
 <div id="toast" class="oculto"></div>
 
+<script>
+  // Si algo falla al arrancar, se muestra en pantalla para poder diagnosticarlo.
+  (function () {
+    function mostrar(m) {
+      var t = document.getElementById('toast'); if (!t) return;
+      t.textContent = 'Error: ' + String(m).slice(0, 160); t.classList.remove('oculto');
+    }
+    addEventListener('error', function (e) { if (e.message) mostrar(e.message); });
+    addEventListener('unhandledrejection', function (e) { mostrar((e.reason && e.reason.message) || e.reason); });
+  })();
+</script>
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

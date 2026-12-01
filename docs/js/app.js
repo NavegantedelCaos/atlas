@@ -6,14 +6,11 @@ import * as radares from './radares.js';
 import * as registro from './registro.js';
 import { ajustes, guardarAjustes } from './almacen.js';
 import * as voz from './voz.js';
+import { nativa, GeoNativo, Despierta } from './nativo.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
 const params = new URLSearchParams(location.search);
-// App Android (Capacitor): GPS con servicio en primer plano y pantalla encendida nativa.
-const nativa = !!window.Capacitor?.isNativePlatform?.();
-const plugin = (n) => (nativa ? window.Capacitor.registerPlugin(n) : null);
-const GeoNativo = plugin('BackgroundGeolocation'), Despierta = plugin('KeepAwake');
 // La dirección del PC puede venir en el enlace (?pc=…) para configurarlo en un toque.
 if (params.get('pc')) { A.pc = params.get('pc'); guardarAjustes(A); }
 
@@ -75,17 +72,28 @@ function gpsError(denegado) {
 }
 function arrancarGPS() {
   if (GeoNativo) {
+    let llego = false;
     // Sigue recibiendo posiciones con la pantalla apagada o en otra app (notificación fija de Android).
     GeoNativo.addWatcher({
       backgroundTitle: 'ATLAS en marcha', backgroundMessage: 'Navegación y registro del recorrido activos',
       requestPermissions: true, stale: false, distanceFilter: 0,
     }, (l, e) => {
-      if (e) return gpsError(e.code === 'NOT_AUTHORIZED');
+      if (e) {
+        if (e.code === 'NOT_AUTHORIZED') return gpsError(true);
+        if (!llego) gpsWeb(); // si el GPS nativo falla, se usa el del WebView
+        return;
+      }
       if (!l || simulador) return;
+      llego = true;
       nuevaPosicion([l.longitude, l.latitude], l.speed, l.bearing, l.accuracy ?? 10, l.time || Date.now());
-    }).catch(() => gpsError(false));
+    }).catch(() => gpsWeb());
     return;
   }
+  gpsWeb();
+}
+let gpsWebActivo = false;
+function gpsWeb() {
+  if (gpsWebActivo) return; gpsWebActivo = true;
   if (!('geolocation' in navigator)) return aviso('Este navegador no tiene GPS');
   navigator.geolocation.watchPosition((p) => {
     if (simulador) return;
