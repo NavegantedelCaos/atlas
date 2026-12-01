@@ -5,6 +5,7 @@ import { distancia, rumbo, formatoDistancia, formatoDuracion, hora, esDeNoche } 
 import * as radares from './radares.js';
 import * as registro from './registro.js';
 import { ajustes, guardarAjustes } from './almacen.js';
+import * as voz from './voz.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
@@ -47,32 +48,10 @@ modoAutomatico();
 setInterval(modoAutomatico, 5 * 60000);
 document.getElementById('velo').style.opacity = String(1 - (A.brillo || 1));
 
-// ───────────────── Voz y pitidos
-let voz = null;
-function elegirVoz() {
-  const vs = speechSynthesis.getVoices();
-  voz = vs.find((v) => v.lang === 'es-ES') || vs.find((v) => v.lang?.startsWith('es')) || null;
-}
-if ('speechSynthesis' in window) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
-function decir(texto, urgente = false) {
-  if (!A.voz || !('speechSynthesis' in window)) return;
-  if (urgente) speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(texto);
-  u.lang = 'es-ES'; if (voz) u.voice = voz; u.rate = 1.05;
-  speechSynthesis.speak(u);
-}
-let audio;
-function pitido(veces = 2, frec = 880) {
-  try {
-    audio ??= new AudioContext();
-    for (let i = 0; i < veces; i++) {
-      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.18;
-      o.frequency.value = frec; o.type = 'square';
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.13);
-    }
-  } catch {}
-}
+// ───────────────── Voz y pitidos (ver voz.js)
+voz.configurar({ activa: A.voz, estilo: A.estiloVoz, nombre: A.nombreVoz });
+const decir = (texto, urgente) => voz.decir(texto, urgente);
+const pitido = voz.pitido;
 const hablarDistancia = (m) => m >= 950 ? `${(Math.round(m / 100) / 10).toString().replace('.', ',')} kilómetros` : `${Math.round(m / 50) * 50} metros`;
 
 // ───────────────── Pantalla encendida
@@ -81,7 +60,7 @@ async function mantenerEncendida() {
   try { if ('wakeLock' in navigator && !bloqueo) { bloqueo = await navigator.wakeLock.request('screen'); bloqueo.onrelease = () => (bloqueo = null); } } catch {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { mantenerEncendida(); sincronizar(); } });
-document.addEventListener('pointerdown', () => { mantenerEncendida(); if (audio?.state === 'suspended') audio.resume(); }, { once: false, passive: true });
+document.addEventListener('pointerdown', () => { mantenerEncendida(); voz.audio(); }, { once: false, passive: true });
 
 // ───────────────── GPS
 function arrancarGPS() {
@@ -116,7 +95,8 @@ async function nuevaPosicion(p, velocidad, rumboGps, acc, t) {
   if (siguiendo) seguir();
   if (ruta) guiar();
   if (A.radares) vigilarRadares();
-  const ev = await registro.punto(p, vel, t, A.autoRegistro);
+  // Las posiciones simuladas no se graban: las pruebas en casa no llegan a Cortex.
+  const ev = simulador ? null : await registro.punto(p, vel, t, A.autoRegistro);
   if (ev === 'inicio') { aviso('Registro de recorrido iniciado'); pintarRec(); }
   if (ev === 'fin') { aviso('Recorrido guardado'); pintarRec(); sincronizar(); }
   if (registro.estado()) ponerDatos(map, 'rastro', { type: 'Feature', geometry: { type: 'LineString',
@@ -143,12 +123,13 @@ async function irA(lugar) {
   ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
   ponerDatos(map, 'destino', { type: 'Feature', geometry: { type: 'Point', coordinates: lugar.coords } });
   A.recientes = [lugar, ...A.recientes.filter((r) => r.nombre !== lugar.nombre)].slice(0, 8); guardarAjustes(A);
-  registro.empezar(Date.now(), lugar.nombre); pintarRec();
+  if (!simulador) { registro.empezar(Date.now(), lugar.nombre); pintarRec(); }
   $('maniobra').classList.remove('oculto'); $('hud-eta').classList.remove('oculto'); $('hud').classList.add('navegando');
   siguiendo = true; $('b-centrar').classList.add('oculto');
   if (!pos) { const b = new maplibregl.LngLatBounds(); ruta.coords.forEach((c) => b.extend(c)); map.fitBounds(b, { padding: 80 }); }
   guiar();
-  decir(`Ruta a ${lugar.nombre.split(',')[0]}. ${hablarDistancia(ruta.total)}, ${formatoDuracion(ruta.duracion).replace('h', 'horas').replace('min', 'minutos')}. ${ruta.pasos[0]?.texto || ''}`, true);
+  decir(voz.frase('ruta', { lugar: lugar.nombre.split(',')[0], distancia: hablarDistancia(ruta.total),
+    tiempo: formatoDuracion(ruta.duracion).replace('h', 'horas').replace('min', 'minutos'), primera: ruta.pasos[0]?.texto }), true);
 }
 
 function terminarRuta(llegada = false) {
@@ -156,7 +137,7 @@ function terminarRuta(llegada = false) {
   ponerDatos(map, 'ruta', { type: 'FeatureCollection', features: [] });
   ponerDatos(map, 'destino', { type: 'FeatureCollection', features: [] });
   $('maniobra').classList.add('oculto'); $('hud-eta').classList.add('oculto'); $('hud').classList.remove('navegando');
-  if (llegada) { decir('Has llegado a tu destino', true); aviso('Destino alcanzado'); }
+  if (llegada) { decir(voz.frase('llegada'), true); aviso('Destino alcanzado'); }
   if (simulador && !llegada) pararSimulador();
 }
 
@@ -182,15 +163,16 @@ function guiar() {
   if (desvios >= 3 && Date.now() - ultimoRecalculo > 10000) { recalcular(); return; }
   // Avisos de voz por umbrales (dependen de la velocidad).
   const k = pr.indicePaso, v = Math.max(vel, 8);
-  const texto = paso.maneuver.type === 'arrive' ? 'llegarás a tu destino' : paso.texto.charAt(0).toLowerCase() + paso.texto.slice(1);
+  const llega = paso.maneuver.type === 'arrive';
+  const anuncio = (dist) => voz.frase(llega ? 'llegaras' : 'maniobra', { distancia: hablarDistancia(dist), texto: paso.texto });
   let previo = k - 1; while (previo > 0 && ruta.pasos[previo].menor) previo--;
   const tramo = paso.inicio - (ruta.pasos[previo]?.inicio ?? 0);
   if (tramo > 1800 && m <= Math.max(1000, v * 45) && m > Math.max(300, v * 18) && !avisos.has(k + 'l')) {
-    avisos.add(k + 'l'); decir(`En ${hablarDistancia(m)}, ${texto}`);
+    avisos.add(k + 'l'); decir(anuncio(m));
   } else if (m <= Math.max(250, v * 15) && m > Math.max(35, v * 4) && !avisos.has(k + 'c')) {
-    avisos.add(k + 'c'); avisos.add(k + 'l'); decir(`En ${hablarDistancia(m)}, ${texto}`);
+    avisos.add(k + 'c'); avisos.add(k + 'l'); decir(anuncio(m));
   } else if (m <= Math.max(35, v * 4) && !avisos.has(k + 'a') && paso.maneuver.type !== 'arrive') {
-    avisos.add(k + 'a'); avisos.add(k + 'c'); avisos.add(k + 'l'); decir(paso.texto);
+    avisos.add(k + 'a'); avisos.add(k + 'c'); avisos.add(k + 'l'); decir(voz.frase('ahora', { texto: paso.texto }));
   }
 }
 
@@ -200,7 +182,7 @@ async function recalcular() {
     ruta = await calcularRuta(pos, destino.coords, rumboActual);
     avisos = new Set();
     ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
-    pitido(1, 520); decir('Ruta recalculada');
+    pitido(1, 520); decir(voz.frase('recalculo'));
   } catch { /* se reintenta en el siguiente desvío */ }
 }
 
@@ -208,7 +190,11 @@ async function recalcular() {
 function vigilarRadares() {
   const r = pos && radares.vigilar(pos, rumboActual, vel);
   const kmh = vel * 3.6;
-  if (!r) { if (radarVisible && Date.now() - radarVisible > 4000) { $('radar').classList.add('oculto'); radarVisible = null; } return; }
+  if (!r) {
+    $('hud-vel').classList.remove('exceso'); // pasado el radar, la velocidad deja de estar en rojo
+    if (radarVisible && Date.now() - radarVisible > 4000) { $('radar').classList.add('oculto'); radarVisible = null; }
+    return;
+  }
   radarVisible = Date.now();
   const caja = $('radar');
   caja.classList.remove('oculto');
@@ -221,10 +207,10 @@ function vigilarRadares() {
   $('hud-vel').classList.toggle('exceso', !!exceso);
   if (r.nuevo) {
     pitido(2, exceso ? 1200 : 880);
-    decir(`Radar a ${hablarDistancia(r.d)}${r.radar.max ? `. Límite ${r.radar.max}` : ''}`, true);
-    registro.anotarRadar(r.radar, kmh);
+    decir(voz.frase('radar', { distancia: hablarDistancia(r.d), limite: r.radar.max }), true);
+    if (!simulador) registro.anotarRadar(r.radar, kmh);
   } else if (exceso && r.d < 300 && !caja.dataset.repetido) {
-    caja.dataset.repetido = '1'; pitido(3, 1200); decir('Reduce la velocidad', true);
+    caja.dataset.repetido = '1'; pitido(3, 1200); decir(voz.frase('exceso'), true);
   }
   if (r.d > 300) delete caja.dataset.repetido;
 }
@@ -238,13 +224,13 @@ async function buscar(q, inmediato) {
   const ul = $('resultados'); ul.innerHTML = '';
   if (q.length < 3) return;
   const c = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (c) return pintarResultados([{ nombre: `${c[1]}, ${c[2]}`, detalle: 'Coordenadas', coords: [+c[2], +c[1]] }]);
+  if (c) { const l = [{ nombre: `${c[1]}, ${c[2]}`, detalle: 'Coordenadas', coords: [+c[2], +c[1]] }]; pintarResultados(l); return l; }
   const centro = pos || map.getCenter().toArray();
   try {
     const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7&lat=${centro[1].toFixed(3)}&lon=${centro[0].toFixed(3)}`);
     const j = await r.json();
     const vistos = new Set();
-    pintarResultados(j.features.filter((f) => {
+    const lista = j.features.filter((f) => {
       const c = f.geometry.coordinates, k = `${f.properties.name}|${c[0].toFixed(2)}|${c[1].toFixed(2)}`;
       if (vistos.has(k)) return false; vistos.add(k); return true;
     }).map((f) => {
@@ -252,8 +238,17 @@ async function buscar(q, inmediato) {
       const linea1 = p.name || [p.street, p.housenumber].filter(Boolean).join(' ');
       const linea2 = [p.name && p.street ? [p.street, p.housenumber].filter(Boolean).join(' ') : null, p.city || p.town || p.village, p.state].filter(Boolean).join(' · ');
       return { nombre: [linea1, p.city].filter(Boolean).join(', '), titulo: linea1, detalle: linea2, coords: f.geometry.coordinates };
-    }));
-  } catch { aviso('Sin conexión con el buscador'); }
+    });
+    pintarResultados(lista);
+    return lista;
+  } catch { aviso('Sin conexión con el buscador'); return []; }
+}
+
+// ?destino=… en el enlace: espera al GPS (hasta 15 s) y arranca la ruta al primer resultado.
+async function irDesdeEnlace(q) {
+  for (let i = 0; i < 30 && !pos; i++) await new Promise((ok) => setTimeout(ok, 500));
+  const lista = await buscar(q, true);
+  if (lista?.length) irA(lista[0]); else aviso('No encuentro el destino del enlace');
 }
 function pintarResultados(lista, ul = $('resultados')) {
   ul.innerHTML = '';
@@ -305,6 +300,12 @@ async function pintarViajes() {
     const f = new Date(v.inicio);
     li.innerHTML = `<span class="etq ${v.estado}">${v.estado === 'enviado' ? 'EN CORTEX' : 'PENDIENTE'}</span><b></b><span></span>`;
     li.querySelector('b').textContent = `${f.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })} ${hora(f)} · ${(v.lugares || []).filter(Boolean).join(' → ') || v.destino || 'Recorrido'}`;
+    if (v.estado === 'pendiente') {
+      const x = document.createElement('button'); x.className = 'borrar'; x.textContent = 'BORRAR'; x.setAttribute('aria-label', 'Borrar recorrido');
+      x.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('¿Borrar este recorrido del móvil? No se enviará a Cortex.')) return;
+        await registro.borrar(v.id); pintarViajes(); sincronizar(); };
+      li.appendChild(x);
+    }
     li.querySelector('span:last-child').textContent = `${v.resumen.km.toFixed(1).replace('.', ',')} km · ${v.resumen.minutos} min · media ${v.resumen.vmedia} km/h · ${v.radares.length} radares`;
     ul.appendChild(li);
   }
@@ -328,11 +329,19 @@ addEventListener('online', () => sincronizar());
 function pintarAjustes() {
   $('aj-pc').value = A.pc; $('aj-voz').checked = A.voz; $('aj-radares').checked = A.radares; $('aj-auto').checked = A.autoRegistro;
   document.querySelectorAll('#aj-modo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modo));
+  document.querySelectorAll('#aj-estilo-voz button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.estiloVoz));
+  const sel = $('aj-nombre-voz'), nombres = voz.listaVoces();
+  sel.innerHTML = '<option value="">Automática</option>';
+  for (const n of nombres) { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); }
+  sel.value = nombres.includes(A.nombreVoz) ? A.nombreVoz : '';
   document.querySelectorAll('#aj-brillo button').forEach((b) => b.classList.toggle('activo', +b.dataset.v === (A.brillo || 1)));
   $('aj-radares-info').textContent = `${radares.lista.length.toLocaleString('es-ES')} radares fijos · actualizados ${radares.fecha ? new Date(radares.fecha).toLocaleDateString('es-ES') : '—'}`;
 }
 $('aj-pc').onchange = (e) => { A.pc = e.target.value.trim(); guardarAjustes(A); };
-$('aj-voz').onchange = (e) => { A.voz = e.target.checked; guardarAjustes(A); if (A.voz) decir('Voz activada'); };
+$('aj-voz').onchange = (e) => { A.voz = e.target.checked; guardarAjustes(A); voz.configurar({ activa: A.voz }); if (A.voz) decir(voz.frase('activada')); };
+$('aj-estilo-voz').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.estiloVoz = v; guardarAjustes(A); voz.configurar({ estilo: v }); pintarAjustes(); decir(voz.frase('activada'), true); };
+$('aj-nombre-voz').onchange = (e) => { A.nombreVoz = e.target.value; guardarAjustes(A); voz.configurar({ nombre: A.nombreVoz }); decir(voz.frase('activada'), true); };
+$('aj-probar-voz').onclick = () => decir(voz.frase('radar', { distancia: hablarDistancia(400), limite: 80 }), true);
 $('aj-radares').onchange = (e) => { A.radares = e.target.checked; guardarAjustes(A); };
 $('aj-auto').onchange = (e) => { A.autoRegistro = e.target.checked; guardarAjustes(A); };
 $('aj-modo').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.modo = v; guardarAjustes(A); modoAutomatico(); pintarAjustes(); };
@@ -385,11 +394,12 @@ $('st-hora').textContent = hora(new Date());
     radares.actualizarSiToca().then((x) => x && ponerDatos(map, 'radares', radares.geojson())).catch(() => {});
     console.log('ATLAS · radares', r.total);
   } catch (e) { console.warn('Radares no disponibles', e); }
+  mantenerEncendida(); // al abrirse sola (rutina del Bluetooth) nadie toca la pantalla
   await registro.recuperar(); pintarRec();
   sincronizar();
   arrancarGPS();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (params.get('destino')) buscar(params.get('destino'), true);
+  if (params.get('destino')) irDesdeEnlace(params.get('destino'));
 })();
 
 window.atlas = { map, irA, simular, estado: () => ({ pos, vel, rumboActual, ruta, destino }) }; // para depurar
