@@ -1,0 +1,83 @@
+# Compila la app Android de ATLAS (Capacitor) y publica el APK firmado como «release» de GitHub.
+name: App Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'android/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['docs/**', 'android/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ATLAS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Dependencias y copia de la web a Android
+        run: |
+          npm ci
+          npx cap sync android
+          echo "ATLAS_VERSION_NAME=$(node -p "require('./package.json').version").${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Clave de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.ATLAS_KEYSTORE_B64 }}
+          KS_PASSWORD: ${{ secrets.ATLAS_KEYSTORE_PASSWORD }}
+          K_ALIAS: ${{ secrets.ATLAS_KEY_ALIAS }}
+          K_PASSWORD: ${{ secrets.ATLAS_KEY_PASSWORD }}
+        run: |
+          # Con los secretos ATLAS_KEYSTORE_* se firma con una clave privada. Si no están, se usa la clave
+          # pública del repositorio (android/atlas-publica.jks): sirve para instalar en tu propio móvil y que
+          # cada versión se instale encima de la anterior, pero cualquiera podría firmar con ella.
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/atlas.jks"
+            { echo "ATLAS_KEYSTORE=$RUNNER_TEMP/atlas.jks"; echo "ATLAS_KEYSTORE_PASSWORD=$KS_PASSWORD"; echo "ATLAS_KEY_ALIAS=$K_ALIAS"; echo "ATLAS_KEY_PASSWORD=$K_PASSWORD"; } >> "$GITHUB_ENV"
+          else
+            { echo "ATLAS_KEYSTORE=$GITHUB_WORKSPACE/android/atlas-publica.jks"; echo "ATLAS_KEYSTORE_PASSWORD=atlas-publica"; echo "ATLAS_KEY_ALIAS=atlas"; echo "ATLAS_KEY_PASSWORD=atlas-publica"; } >> "$GITHUB_ENV"
+          fi
+
+      - name: Compilar APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p ../salida
+          find app/build/outputs/apk -name '*.apk' -exec cp {} ../salida/ATLAS.apk \;
+          ls -la ../salida
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-apk
+          path: salida/ATLAS.apk
+
+      - name: Publicar versión
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${ATLAS_VERSION_NAME}"
+          gh release create "$TAG" salida/ATLAS.apk --title "ATLAS ${ATLAS_VERSION_NAME}" \
+            --notes "App Android de ATLAS. Descarga **ATLAS.apk** desde el móvil e instálala (se actualiza encima de la anterior)." --latest
