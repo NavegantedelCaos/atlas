@@ -218,9 +218,16 @@ body.pie #hud-vel { font-size: 36px; padding-top: 5px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* Asistente de voz */
-#botones #b-voz { color: var(--acento); }
-#botones #b-voz.escuchando { background: color-mix(in srgb, var(--acento) 28%, var(--panel)); border-color: var(--acento); animation: latido 1s infinite; }
-#botones #b-voz.pensando { border-color: var(--aviso); color: var(--aviso); animation: latido 0.6s infinite; }
+/* Botón grande del asistente, abajo a la izquierda (a mano del pulgar), siempre visible */
+#b-voz { position: fixed; z-index: 5; left: 12px; bottom: calc(var(--seguro-abajo) + 104px); width: 76px; height: 76px; border-radius: 50%;
+  display: grid; place-items: center; align-content: center; gap: 2px; background: var(--acento); color: #000; border: 2px solid var(--acento);
+  box-shadow: 0 0 0 4px rgba(0,0,0,.65), 0 0 18px color-mix(in srgb, var(--acento) 55%, transparent); cursor: pointer; }
+#b-voz svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+#b-voz span { font: 600 9px 'IBM Plex Mono', monospace; letter-spacing: 0.08em; }
+#b-voz.escuchando { background: #000; color: var(--acento); animation: latido 1s infinite; }
+#b-voz.pensando { background: #000; border-color: var(--aviso); color: var(--aviso); animation: latido 0.6s infinite; }
+body.sigilo #b-voz { visibility: hidden; }
+body.pie #b-voz { bottom: calc(var(--seguro-abajo) + 184px); } /* encima de las coordenadas del modo a pie */
 .as-estado { flex: 1; text-align: right; padding-right: 10px; color: var(--acento); font-size: 10px; letter-spacing: 0.25em; }
 .as-oido { color: var(--tenue); font-size: 13px; min-height: 1em; }
 .as-resp { color: var(--fuerte); font-size: 15px; line-height: 1.35; }
