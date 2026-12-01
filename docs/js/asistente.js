@@ -307,7 +307,8 @@ function ir(s) {
   limpiar();
   const lugar = { nombre: s.titulo, titulo: s.titulo, detalle: s.detalle, coords: s.coords };
   // Con una ruta en marcha, el sitio es una parada y luego se sigue hacia el destino.
-  if (ruta && destino && !destino.fijo) X.irA({ ...destino, paradas: [{ nombre: s.titulo, coords: s.coords }] });
+  // (delante de las paradas que quedaran, p. ej. las bases de un trayecto).
+  if (ruta && destino) X.irA({ ...destino, paradas: [{ nombre: s.titulo, coords: s.coords, hecha: false }, ...(destino.paradas || []).filter((p) => !p.hecha)] });
   else X.irA(lugar);
 }
 
