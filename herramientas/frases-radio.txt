@@ -1,0 +1,44 @@
+Atlas en línea.
+Ruta establecida.
+Recalculando. Nueva ruta.
+Objetivo alcanzado. Fin de la transmisión.
+Alerta. Radar al frente.
+Exceso de velocidad. Reduzca.
+Cambio.
+Comunicaciones operativas.
+Dos kilómetros.
+Un kilómetro.
+Quinientos metros.
+Trescientos metros.
+Doscientos metros.
+Cien metros.
+Cincuenta metros.
+Ejecute.
+Gire a la derecha.
+Gire a la izquierda.
+Gire ligeramente a la derecha.
+Gire ligeramente a la izquierda.
+Giro cerrado a la derecha.
+Giro cerrado a la izquierda.
+Dé la vuelta.
+Siga recto.
+Manténgase a la derecha.
+Manténgase a la izquierda.
+Tome la salida.
+Incorpórese.
+Al final de la vía, derecha.
+Al final de la vía, izquierda.
+Rotonda. Primera salida.
+Rotonda. Segunda salida.
+Rotonda. Tercera salida.
+Rotonda. Cuarta salida.
+Rotonda. Quinta salida.
+Objetivo a la vista.
+Límite treinta.
+Límite cincuenta.
+Límite sesenta.
+Límite setenta.
+Límite ochenta.
+Límite noventa.
+Límite cien.
+Límite ciento veinte.

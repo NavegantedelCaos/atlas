@@ -1,14 +1,21 @@
 // ATLAS · trabajador de servicio: la app abre sin cobertura; las teselas vistas quedan en caché.
-const VERSION = 'atlas-0.2.0';
+const VERSION = 'atlas-0.4.0';
 const APP = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'iconos/icono.svg', 'iconos/icono-192.png',
-  'js/app.js', 'js/mapa.js', 'js/ruta.js', 'js/geo.js', 'js/radares.js', 'js/radares-nucleo.mjs', 'js/registro.js', 'js/almacen.js', 'js/voz.js',
+  'js/app.js', 'js/mapa.js', 'js/ruta.js', 'js/geo.js', 'js/radares.js', 'js/radares-nucleo.mjs', 'js/registro.js', 'js/almacen.js', 'js/voz.js', 'js/voz-clips.mjs',
   'datos/radares-es.json',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 const TESELAS = 'atlas-teselas';
 const MAX_TESELAS = 4000;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(async (c) => {
+    await c.addAll(APP);
+    // Frases grabadas de la voz de radio (si las hay), para que funcionen sin cobertura.
+    try {
+      const r = await fetch('voz/radio/lista.json');
+      if (r.ok) { const { frases = [] } = await r.clone().json(); await c.put('voz/radio/lista.json', r); await c.addAll(frases.map((f) => `voz/radio/${f}.mp3`)); }
+    } catch {}
+  }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== TESELAS).map((k) => caches.delete(k))))

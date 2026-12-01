@@ -1,6 +1,10 @@
 // Voz de ATLAS. Usa la síntesis de voz del móvil y, en estilo RADIO, la envuelve como una
 // transmisión: chasquido y ruido al abrir canal, frase seca y pitido de cierre («roger beep»).
 // El navegador no deja filtrar la voz sintetizada; el efecto de radio va en los sonidos de alrededor.
+// Si existen frases grabadas (docs/voz/radio, ya con filtro de radio), el estilo RADIO las usa en lugar
+// de la voz del móvil; lo que no se pueda decir con ellas (p. ej. nombres de calles) se omite.
+
+import { CLIPS } from './voz-clips.mjs';
 
 let ctx = null;
 let voces = [];
@@ -76,17 +80,28 @@ export function pitido(veces = 2, frec = 880) {
 }
 
 // ───────────────── Hablar (con cola propia para que cada frase tenga su apertura y cierre)
-export function decir(texto, urgente = false) {
-  if (!opciones.activa || !texto || !('speechSynthesis' in window)) return;
-  if (urgente) { cola = []; speechSynthesis.cancel(); terminar(false); }
-  cola.push(texto);
+export function decir(mensaje, urgente = false) {
+  if (!opciones.activa || !mensaje) return;
+  const m = typeof mensaje === 'string' ? { texto: mensaje } : mensaje;
+  const grabado = usarGrabadas() && m.clips?.length;
+  if (!grabado && !('speechSynthesis' in window)) return;
+  if (urgente) { cola = []; parar(); terminar(false); }
+  cola.push(grabado ? { clips: m.clips } : { texto: m.texto });
   if (!hablando) siguiente();
 }
 
+function parar() {
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  for (const f of sonando) { try { f.stop(); } catch {} }
+  sonando = [];
+}
+
 function siguiente() {
-  const texto = cola.shift();
-  if (!texto) return;
+  const item = cola.shift();
+  if (!item) return;
   hablando = true;
+  if (item.clips) return reproducir(item.clips);
+  const texto = item.texto;
   const radio = opciones.estilo === 'radio';
   const u = new SpeechSynthesisUtterance(texto);
   u.lang = 'es-ES';
@@ -107,6 +122,91 @@ function terminar(seguir) {
   if (opciones.estilo === 'radio') cerrarCanal();
   if (seguir) setTimeout(siguiente, opciones.estilo === 'radio' ? 350 : 0);
 }
+
+// ───────────────── Frases grabadas
+// El orden coincide con la lista de grabación (herramientas/frases-radio.txt).
+export { CLIPS };
+const RUTA_CLIPS = 'voz/radio/';
+let disponibles = null; // Set de frases grabadas, o null si no hay
+const buffers = new Map();
+let sonando = [];
+
+const usarGrabadas = () => opciones.estilo === 'radio' && !!disponibles?.size;
+export const hayGrabadas = () => !!disponibles?.size;
+
+// Carga la lista de frases grabadas (si existe). Los audios se descargan al primer uso.
+export async function cargarGrabadas() {
+  try {
+    const r = await fetch(RUTA_CLIPS + 'lista.json');
+    if (!r.ok) return false;
+    disponibles = new Set((await r.json()).frases || []);
+    return disponibles.size > 0;
+  } catch { return false; }
+}
+
+async function buffer(id) {
+  if (buffers.has(id)) return buffers.get(id);
+  const c = audio();
+  const datos = await (await fetch(RUTA_CLIPS + id + '.mp3')).arrayBuffer();
+  const b = await c.decodeAudioData(datos);
+  buffers.set(id, b);
+  return b;
+}
+
+async function reproducir(ids) {
+  const c = audio();
+  try {
+    const bs = await Promise.all(ids.filter((i) => disponibles.has(i)).map(buffer));
+    if (!c || !bs.length) return terminar(true);
+    abrirCanal();
+    let t = c.currentTime + 0.17;
+    for (const b of bs) {
+      const f = c.createBufferSource(); f.buffer = b; f.connect(c.destination); f.start(t);
+      sonando.push(f); t += b.duration + 0.06;
+    }
+    guardia = setTimeout(() => { sonando = []; terminar(true); }, (t - c.currentTime) * 1000);
+  } catch { terminar(true); }
+}
+
+const DISTANCIAS = [[2000, 'd2000'], [1000, 'd1000'], [500, 'd500'], [300, 'd300'], [200, 'd200'], [100, 'd100'], [50, 'd50']];
+const clipDistancia = (m) => m == null ? null : DISTANCIAS.reduce((a, b) => (Math.abs(b[0] - m) < Math.abs(a[0] - m) ? b : a))[1];
+const LIMITES = { 30: 'l30', 50: 'l50', 60: 'l60', 70: 'l70', 80: 'l80', 90: 'l90', 100: 'l100', 120: 'l120' };
+
+// Maniobra de OSRM → frase grabada.
+function clipManiobra(paso) {
+  if (!paso) return null;
+  const { type: t, modifier: m = 'straight', exit } = paso.maneuver || {};
+  const lado = (der, izq) => (/right/.test(m) ? der : /left/.test(m) ? izq : 'recto');
+  if (t === 'arrive') return 'vista';
+  if (t === 'depart') return null;
+  if (t === 'roundabout' || t === 'rotary') return exit >= 1 && exit <= 5 ? 'rot' + exit : null;
+  if (t === 'off ramp') return 'salida';
+  if (t === 'on ramp' || t === 'merge') return 'incorporese';
+  if (t === 'fork') return lado('mdcha', 'mizq');
+  if (t === 'end of road') return lado('findcha', 'finizq');
+  if (t === 'exit roundabout' || t === 'exit rotary') return 'recto';
+  if (m === 'uturn') return 'vuelta';
+  return { right: 'dcha', left: 'izq', 'slight right': 'ldcha', 'slight left': 'lizq', 'sharp right': 'cdcha', 'sharp left': 'cizq' }[m] || 'recto';
+}
+
+function clips(clave, d) {
+  const lista = (...x) => (x.includes(null) || x.includes(undefined) ? null : x);
+  switch (clave) {
+    case 'ruta': return ['enlinea', 'rutaok', 'cambio'];
+    case 'maniobra': return lista(clipDistancia(d.metros), clipManiobra(d.paso));
+    case 'llegaras': return lista(clipDistancia(d.metros), 'vista');
+    case 'ahora': return lista('ejecute', clipManiobra(d.paso));
+    case 'llegada': return ['alcanzado'];
+    case 'recalculo': return ['recalculo'];
+    case 'radar': return LIMITES[d.limite] ? ['radar', LIMITES[d.limite]] : ['radar'];
+    case 'exceso': return ['exceso'];
+    case 'activada': return ['operativas', 'cambio'];
+    default: return null;
+  }
+}
+
+// Mensaje para decir(): texto para la voz del móvil y, si se puede, frases grabadas.
+export function mensaje(clave, d = {}) { return { texto: frase(clave, d), clips: clips(clave, d) }; }
 
 // ───────────────── Frases (normal y radio)
 const minus = (t) => t.charAt(0).toLowerCase() + t.slice(1);

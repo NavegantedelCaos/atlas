@@ -50,6 +50,7 @@ document.getElementById('velo').style.opacity = String(1 - (A.brillo || 1));
 
 // ───────────────── Voz y pitidos (ver voz.js)
 voz.configurar({ activa: A.voz, estilo: A.estiloVoz, nombre: A.nombreVoz });
+voz.cargarGrabadas(); // frases grabadas con efecto de radio, si las hay
 const decir = (texto, urgente) => voz.decir(texto, urgente);
 const pitido = voz.pitido;
 const hablarDistancia = (m) => m >= 950 ? `${(Math.round(m / 100) / 10).toString().replace('.', ',')} kilómetros` : `${Math.round(m / 50) * 50} metros`;
@@ -128,7 +129,7 @@ async function irA(lugar) {
   siguiendo = true; $('b-centrar').classList.add('oculto');
   if (!pos) { const b = new maplibregl.LngLatBounds(); ruta.coords.forEach((c) => b.extend(c)); map.fitBounds(b, { padding: 80 }); }
   guiar();
-  decir(voz.frase('ruta', { lugar: lugar.nombre.split(',')[0], distancia: hablarDistancia(ruta.total),
+  decir(voz.mensaje('ruta', { lugar: lugar.nombre.split(',')[0], distancia: hablarDistancia(ruta.total),
     tiempo: formatoDuracion(ruta.duracion).replace('h', 'horas').replace('min', 'minutos'), primera: ruta.pasos[0]?.texto }), true);
 }
 
@@ -137,7 +138,7 @@ function terminarRuta(llegada = false) {
   ponerDatos(map, 'ruta', { type: 'FeatureCollection', features: [] });
   ponerDatos(map, 'destino', { type: 'FeatureCollection', features: [] });
   $('maniobra').classList.add('oculto'); $('hud-eta').classList.add('oculto'); $('hud').classList.remove('navegando');
-  if (llegada) { decir(voz.frase('llegada'), true); aviso('Destino alcanzado'); }
+  if (llegada) { decir(voz.mensaje('llegada'), true); aviso('Destino alcanzado'); }
   if (simulador && !llegada) pararSimulador();
 }
 
@@ -164,7 +165,7 @@ function guiar() {
   // Avisos de voz por umbrales (dependen de la velocidad).
   const k = pr.indicePaso, v = Math.max(vel, 8);
   const llega = paso.maneuver.type === 'arrive';
-  const anuncio = (dist) => voz.frase(llega ? 'llegaras' : 'maniobra', { distancia: hablarDistancia(dist), texto: paso.texto });
+  const anuncio = (dist) => voz.mensaje(llega ? 'llegaras' : 'maniobra', { distancia: hablarDistancia(dist), metros: dist, texto: paso.texto, paso });
   let previo = k - 1; while (previo > 0 && ruta.pasos[previo].menor) previo--;
   const tramo = paso.inicio - (ruta.pasos[previo]?.inicio ?? 0);
   if (tramo > 1800 && m <= Math.max(1000, v * 45) && m > Math.max(300, v * 18) && !avisos.has(k + 'l')) {
@@ -172,7 +173,7 @@ function guiar() {
   } else if (m <= Math.max(250, v * 15) && m > Math.max(35, v * 4) && !avisos.has(k + 'c')) {
     avisos.add(k + 'c'); avisos.add(k + 'l'); decir(anuncio(m));
   } else if (m <= Math.max(35, v * 4) && !avisos.has(k + 'a') && paso.maneuver.type !== 'arrive') {
-    avisos.add(k + 'a'); avisos.add(k + 'c'); avisos.add(k + 'l'); decir(voz.frase('ahora', { texto: paso.texto }));
+    avisos.add(k + 'a'); avisos.add(k + 'c'); avisos.add(k + 'l'); decir(voz.mensaje('ahora', { texto: paso.texto, paso }));
   }
 }
 
@@ -182,7 +183,7 @@ async function recalcular() {
     ruta = await calcularRuta(pos, destino.coords, rumboActual);
     avisos = new Set();
     ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
-    pitido(1, 520); decir(voz.frase('recalculo'));
+    pitido(1, 520); decir(voz.mensaje('recalculo'));
   } catch { /* se reintenta en el siguiente desvío */ }
 }
 
@@ -207,10 +208,10 @@ function vigilarRadares() {
   $('hud-vel').classList.toggle('exceso', !!exceso);
   if (r.nuevo) {
     pitido(2, exceso ? 1200 : 880);
-    decir(voz.frase('radar', { distancia: hablarDistancia(r.d), limite: r.radar.max }), true);
+    decir(voz.mensaje('radar', { distancia: hablarDistancia(r.d), metros: r.d, limite: r.radar.max }), true);
     if (!simulador) registro.anotarRadar(r.radar, kmh);
   } else if (exceso && r.d < 300 && !caja.dataset.repetido) {
-    caja.dataset.repetido = '1'; pitido(3, 1200); decir(voz.frase('exceso'), true);
+    caja.dataset.repetido = '1'; pitido(3, 1200); decir(voz.mensaje('exceso'), true);
   }
   if (r.d > 300) delete caja.dataset.repetido;
 }
@@ -338,10 +339,10 @@ function pintarAjustes() {
   $('aj-radares-info').textContent = `${radares.lista.length.toLocaleString('es-ES')} radares fijos · actualizados ${radares.fecha ? new Date(radares.fecha).toLocaleDateString('es-ES') : '—'}`;
 }
 $('aj-pc').onchange = (e) => { A.pc = e.target.value.trim(); guardarAjustes(A); };
-$('aj-voz').onchange = (e) => { A.voz = e.target.checked; guardarAjustes(A); voz.configurar({ activa: A.voz }); if (A.voz) decir(voz.frase('activada')); };
-$('aj-estilo-voz').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.estiloVoz = v; guardarAjustes(A); voz.configurar({ estilo: v }); pintarAjustes(); decir(voz.frase('activada'), true); };
-$('aj-nombre-voz').onchange = (e) => { A.nombreVoz = e.target.value; guardarAjustes(A); voz.configurar({ nombre: A.nombreVoz }); decir(voz.frase('activada'), true); };
-$('aj-probar-voz').onclick = () => decir(voz.frase('radar', { distancia: hablarDistancia(400), limite: 80 }), true);
+$('aj-voz').onchange = (e) => { A.voz = e.target.checked; guardarAjustes(A); voz.configurar({ activa: A.voz }); if (A.voz) decir(voz.mensaje('activada')); };
+$('aj-estilo-voz').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.estiloVoz = v; guardarAjustes(A); voz.configurar({ estilo: v }); pintarAjustes(); decir(voz.mensaje('activada'), true); };
+$('aj-nombre-voz').onchange = (e) => { A.nombreVoz = e.target.value; guardarAjustes(A); voz.configurar({ nombre: A.nombreVoz }); decir(voz.mensaje('activada'), true); };
+$('aj-probar-voz').onclick = () => decir(voz.mensaje('radar', { distancia: hablarDistancia(400), metros: 400, limite: 80 }), true);
 $('aj-radares').onchange = (e) => { A.radares = e.target.checked; guardarAjustes(A); };
 $('aj-auto').onchange = (e) => { A.autoRegistro = e.target.checked; guardarAjustes(A); };
 $('aj-modo').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.modo = v; guardarAjustes(A); modoAutomatico(); pintarAjustes(); };
