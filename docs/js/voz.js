@@ -162,7 +162,7 @@ async function reproducir(ids) {
     let t = c.currentTime + 0.17;
     for (const b of bs) {
       const f = c.createBufferSource(); f.buffer = b; f.connect(c.destination); f.start(t);
-      sonando.push(f); t += b.duration + 0.06;
+      sonando.push(f); t += b.duration + 0.18;
     }
     guardia = setTimeout(() => { sonando = []; terminar(true); }, (t - c.currentTime) * 1000);
   } catch { terminar(true); }

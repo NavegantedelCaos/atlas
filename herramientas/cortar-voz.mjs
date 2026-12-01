@@ -1,7 +1,8 @@
 // Corta una grabación con las frases de herramientas/frases-radio.txt (en orden, separadas por silencios)
 // en un MP3 por frase, con filtro de radio (banda telefónica, compresión y saturación), y escribe
 // docs/voz/radio/lista.json. Necesita ffmpeg.
-// Uso: node herramientas/cortar-voz.mjs grabacion.mp3 [--silencio=-35] [--pausa=0.7]
+// Uso: node herramientas/cortar-voz.mjs grabacion.mp3 [--silencio=-35] [--pausa=0.7] [--tempo=0.82]
+// --tempo < 1 habla más despacio sin cambiar el tono.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ const args = process.argv.slice(2);
 const entrada = args.find((a) => !a.startsWith('--'));
 const opcion = (n, d) => +(args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d);
 if (!entrada) { console.error('Uso: node herramientas/cortar-voz.mjs grabacion.mp3'); process.exit(1); }
-const umbral = opcion('silencio', -35), pausa = opcion('pausa', 0.7);
+const umbral = opcion('silencio', -35), pausa = opcion('pausa', 0.7), tempo = opcion('tempo', 0.82);
 const destino = fileURLToPath(new URL('../docs/voz/radio/', import.meta.url));
 const frases = readFileSync(new URL('frases-radio.txt', import.meta.url), 'utf8').trim().split('\n');
 if (frases.length !== CLIPS.length) throw new Error('frases-radio.txt y CLIPS no coinciden');
@@ -39,6 +40,7 @@ if (tramos.length !== CLIPS.length) {
 
 // 2. Un MP3 por frase con filtro de radio.
 const RADIO = [
+  `atempo=${tempo}`,
   'highpass=f=320', 'lowpass=f=3300', 'highpass=f=320', 'lowpass=f=3300',
   'acompressor=threshold=0.08:ratio=9:attack=3:release=60:makeup=4',
   'asoftclip=type=tanh', 'volume=1.4', 'alimiter=limit=0.9',
