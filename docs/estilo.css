@@ -184,6 +184,19 @@ body.pie.sigilo #pie-datos { visibility: hidden; }
 body.pie #b-centrar, body.pie #toast { bottom: calc(var(--seguro-abajo) + 190px); }
 body.pie #hud-vel { font-size: 36px; padding-top: 5px; }
 
+/* Bases y trayecto */
+.lista li .acciones { float: right; clear: right; display: flex; gap: 6px; margin-top: 6px; }
+.lista li .acciones button, .lista li .mas { padding: 6px 10px; border: 1px solid var(--linea); font-size: 10px; letter-spacing: 0.15em; color: var(--texto); }
+.lista li .mas { float: right; clear: right; margin-top: 4px; font-size: 16px; padding: 2px 12px; color: var(--acento); }
+.lista li .mas.en { border-color: var(--acento); }
+.fila button.principal { color: var(--acento); border-color: var(--acento); }
+.trayecto { border: 1px solid var(--acento); padding: 6px 10px 10px; }
+.trayecto ol { list-style: none; counter-reset: tr; margin: 6px 0 8px; }
+.trayecto li { counter-increment: tr; display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--linea); color: var(--fuerte); }
+.trayecto li::before { content: counter(tr); font-family: var(--num); font-weight: 700; color: var(--acento); width: 18px; }
+.trayecto li span { flex: 1; }
+.trayecto li button { padding: 2px 8px; color: var(--tenue); border: 1px solid var(--linea); }
+
 /* Marcador propio */
 .yo { width: 34px; height: 34px; color: var(--acento); filter: drop-shadow(0 0 6px rgba(0,0,0,0.9)); }
 .yo svg { width: 100%; height: 100%; }

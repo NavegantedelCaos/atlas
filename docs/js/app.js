@@ -17,6 +17,12 @@ const params = new URLSearchParams(location.search);
 // La dirección del PC puede venir en el enlace (?pc=…) para configurarlo en un toque.
 if (params.get('pc')) { A.pc = params.get('pc'); guardarAjustes(A); }
 
+// Bases guardadas (varias, con nombre). La «base» única de la v0.9 pasa a ser la primera.
+if (!Array.isArray(A.bases)) A.bases = [];
+if (A.base) { A.bases.unshift({ id: 'b' + (A.base.fecha || Date.now()), nombre: 'BASE', coords: A.base.coords, fecha: A.base.fecha || Date.now() }); delete A.base; }
+if (!Array.isArray(A.trayecto)) A.trayecto = [];
+guardarAjustes(A);
+
 // ───────────────── Estado
 let pos = null, precision = null, vel = 0, rumboActual = null, ultimoFix = null;
 let siguiendo = true, ruta = null, destino = null, avisos = new Set(), desvios = 0, ultimoRecalculo = 0;
@@ -215,17 +221,28 @@ setInterval(() => {
 }, 2000);
 
 // ───────────────── Navegación
+// Pide la ruta hasta el destino pasando por las paradas que aún no se han alcanzado (trayecto por bases).
+async function pedirRuta(origen, lugar, rumboSalida) {
+  const pendientes = (lugar.paradas || []).filter((p) => !p.hecha);
+  const r = await calcularRuta(origen, [...pendientes.map((p) => p.coords), lugar.coords], rumboSalida, A.perfil);
+  for (const p of r.pasos) if (p.parada != null) { p.paradaRef = pendientes[p.parada]; p.texto = `Llegas a ${pendientes[p.parada].nombre}`; }
+  return r;
+}
+function pintarDestino(lugar) {
+  const pts = [...(lugar.paradas || []).filter((p) => !p.hecha), lugar].map((x) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: x.coords } }));
+  ponerDatos(map, 'destino', { type: 'FeatureCollection', features: pts });
+}
 async function irA(lugar, cambioPerfil = false) {
   cerrarPaneles();
   const origen = pos || map.getCenter().toArray();
   if (!pos) aviso('Sin GPS: la ruta sale del centro del mapa');
   try {
-    ruta = await calcularRuta(origen, lugar.coords, vel > 3 ? rumboActual : null, A.perfil);
+    ruta = await pedirRuta(origen, lugar, vel > 3 ? rumboActual : null);
   } catch (e) { return aviso(e.message); }
   destino = lugar; avisos = new Set(); desvios = 0; ultimoPr = null;
   ponerWaypoints();
   ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
-  ponerDatos(map, 'destino', { type: 'Feature', geometry: { type: 'Point', coordinates: lugar.coords } });
+  pintarDestino(lugar);
   if (!lugar.fijo) A.recientes = [lugar, ...A.recientes.filter((r) => r.nombre !== lugar.nombre)].slice(0, 8); guardarAjustes(A);
   if (!simulador && !cambioPerfil && !registro.estado()) { registro.empezar(Date.now(), lugar.nombre); pintarRec(); }
   $('maniobra').classList.remove('oculto'); $('hud-eta').classList.remove('oculto'); $('hud').classList.add('navegando');
@@ -269,7 +286,13 @@ function guiar() {
 
   if (!pos) return;
   // Llegada
-  if (pr.restante < (aPie ? 12 : 30) || (paso.maneuver.type === 'arrive' && m < (aPie ? 10 : 25))) return terminarRuta(true);
+  if (pr.restante < (aPie ? 12 : 30) || (paso.maneuver.type === 'arrive' && paso.parada == null && m < (aPie ? 10 : 25))) return terminarRuta(true);
+  // Parada intermedia de un trayecto por bases: se da por hecha y se sigue hacia la siguiente.
+  if (paso.parada != null && paso.paradaRef && !paso.paradaRef.hecha && m < (aPie ? 12 : 30)) {
+    paso.paradaRef.hecha = true; pintarDestino(destino);
+    aviso(`${paso.paradaRef.nombre} alcanzada`); decir(`${paso.paradaRef.nombre} alcanzada.`, true);
+    if (aPie) pie.vibrar('llegada'); else pitido(2, 660);
+  }
   // Desvío: tres posiciones seguidas lejos de la ruta → recalcular.
   const margen = aPie ? 25 + Math.min(precision || 10, 30) : 45 + Math.min(precision || 10, 40);
   desvios = pr.desvio > margen ? desvios + 1 : 0;
@@ -332,7 +355,7 @@ async function recalcular() {
   ultimoRecalculo = Date.now(); desvios = 0;
   if (aPie) pie.vibrar('desvio');
   try {
-    ruta = await calcularRuta(pos, destino.coords, rumboActual, A.perfil);
+    ruta = await pedirRuta(pos, destino, rumboActual);
     avisos = new Set(); wpActivo = null; ponerWaypoints();
     ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
     pitido(1, 520); decir(voz.mensaje('recalculo'));
@@ -375,6 +398,10 @@ $('buscar').addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearT
 async function buscar(q, inmediato) {
   q = q.trim();
   const ul = $('resultados'); ul.innerHTML = '';
+  // Primero tus bases cuyo nombre coincide (sin tildes ni mayúsculas).
+  const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const mias = q ? A.bases.filter((b) => norm(b.nombre).includes(norm(q))).map(lugarBase) : [];
+  pintarResultados(mias);
   if (q.length < 3) return;
   const c = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
   if (c) { const l = [{ nombre: `${c[1]}, ${c[2]}`, detalle: 'Coordenadas', coords: [+c[2], +c[1]] }]; pintarResultados(l); return l; }
@@ -392,7 +419,7 @@ async function buscar(q, inmediato) {
       const linea2 = [p.name && p.street ? [p.street, p.housenumber].filter(Boolean).join(' ') : null, p.city || p.town || p.village, p.state].filter(Boolean).join(' · ');
       return { nombre: [linea1, p.city].filter(Boolean).join(', '), titulo: linea1, detalle: linea2, coords: f.geometry.coordinates };
     });
-    pintarResultados(lista);
+    pintarResultados([...mias, ...lista]);
     return lista;
   } catch { aviso('Sin conexión con el buscador'); return []; }
 }
@@ -429,6 +456,7 @@ function pintarResultados(lista, ul = $('resultados')) {
     li.innerHTML = `<span class="etq">${d}</span><b></b><span></span>`;
     li.querySelector('b').textContent = l.titulo || l.nombre;
     li.querySelector('span:last-child').textContent = l.detalle || '';
+    if (!l.fijo) li.prepend(boton('★', () => guardarBase(l.coords, l.titulo || l.nombre.split(',')[0]), 'mas'));
     li.onclick = () => irA(l);
     ul.appendChild(li);
   }
@@ -438,7 +466,7 @@ function pintarResultados(lista, ul = $('resultados')) {
 function abrirPanel(id) { cerrarPaneles(); $(id).classList.remove('oculto'); }
 function cerrarPaneles() { document.querySelectorAll('.panel').forEach((p) => p.classList.add('oculto')); }
 document.querySelectorAll('[data-cerrar]').forEach((b) => (b.onclick = cerrarPaneles));
-$('b-destino').onclick = () => { abrirPanel('p-destino'); pintarResultados(A.recientes, $('recientes')); setTimeout(() => $('buscar').focus(), 50); };
+$('b-destino').onclick = () => { abrirPanel('p-destino'); pintarResultados(A.recientes, $('recientes')); pintarListaBases(); pintarTrayecto(); };
 $('b-noche').onclick = () => { A.modo = modoActual === 'nocturno' ? 'tactico' : 'nocturno'; guardarAjustes(A); modoAutomatico(); pintarAjustes(); };
 $('b-sigilo').onclick = () => { document.body.classList.add('sigilo'); $('sigilo').classList.remove('oculto'); };
 $('sigilo').addEventListener('dblclick', salirSigilo);
@@ -476,26 +504,98 @@ function pintarDatosPie() {
 setInterval(pintarDatosPie, 1000);
 $('pd-coord').onclick = () => { formatoCoord = formatoCoord === 'mgrs' ? 'utm' : 'mgrs'; A.formatoCoord = formatoCoord; guardarAjustes(A); pintarDatosPie(); };
 $('pd-crono-caja').onclick = () => { pie.alternarCrono(); pintarDatosPie(); pintarBase(); };
+// ───────────────── Bases (varias, con nombre) y trayectos por bases
+const fechaCorta = (t) => new Date(t).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const lugarBase = (b) => ({ nombre: b.nombre, titulo: b.nombre, detalle: 'Base', coords: b.coords, fijo: true });
+function refrescarBases() { guardarAjustes(A); ponerDatos(map, 'puntos-pie', pie.geojsonPuntos(A)); pintarBase(); pintarListaBases(); pintarTrayecto(); }
+function guardarBase(coords, sugerido) {
+  const nombre = (prompt('Nombre de la base:', sugerido || `BASE ${A.bases.length + 1}`) || '').trim();
+  if (!nombre) return null;
+  const b = { id: 'b' + Date.now().toString(36), nombre: nombre.slice(0, 40), coords: [+coords[0].toFixed(6), +coords[1].toFixed(6)], fecha: Date.now() };
+  A.bases.push(b); refrescarBases(); aviso(`Base «${b.nombre}» guardada`); if (aPie) pie.vibrar('llegada');
+  return b;
+}
+function detalleBase(b) {
+  const d = pos ? ` · ${formatoDistancia(distancia(pos, b.coords))} · ${pie.azimut(pos, b.coords).grados}` : '';
+  return `${mgrs(b.coords[1], b.coords[0])}${d}`;
+}
+function boton(texto, fn, clase) { const x = document.createElement('button'); x.textContent = texto; if (clase) x.className = clase; x.onclick = (e) => { e.stopPropagation(); fn(); }; return x; }
+// Lista en el panel BASES: ir, añadir al trayecto, renombrar y borrar.
 function pintarBase() {
-  const linea = (nombre, x) => {
-    if (!x) return `${nombre}: sin marcar.`;
-    const d = pos ? ` · a ${formatoDistancia(distancia(pos, x.coords))}, rumbo ${pie.azimut(pos, x.coords).grados}` : '';
-    return `${nombre}: ${mgrs(x.coords[1], x.coords[0])} (${new Date(x.fecha).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})${d}`;
-  };
-  $('base-info').innerHTML = ''; [linea('BASE', A.base), linea('COCHE', A.coche)].forEach((t) => { const d = document.createElement('div'); d.textContent = t; $('base-info').appendChild(d); });
-  $('b-ir-base').disabled = !A.base; $('b-borrar-base').disabled = !A.base; $('b-ir-coche').disabled = !A.coche;
+  const ul = $('bases-gestion'); ul.innerHTML = '';
+  if (!A.bases.length) ul.innerHTML = '<li><span>Aún no hay bases.</span></li>';
+  for (const b of A.bases) {
+    const li = document.createElement('li');
+    li.innerHTML = '<b></b><span></span>';
+    li.querySelector('b').textContent = b.nombre;
+    li.querySelector('span').textContent = detalleBase(b) + ` · ${fechaCorta(b.fecha)}`;
+    const acc = document.createElement('div'); acc.className = 'acciones';
+    acc.append(
+      boton('IR', () => irA(lugarBase(b))),
+      boton('+ TRAYECTO', () => { A.trayecto.push(b.id); refrescarBases(); aviso(`«${b.nombre}» añadida al trayecto (${A.trayecto.length})`); }),
+      boton('RENOMBRAR', () => { const n = (prompt('Nuevo nombre:', b.nombre) || '').trim(); if (n) { b.nombre = n.slice(0, 40); refrescarBases(); } }),
+      boton('BORRAR', () => { if (!confirm(`¿Borrar la base «${b.nombre}»?`)) return; A.bases = A.bases.filter((x) => x !== b); A.trayecto = A.trayecto.filter((id) => id !== b.id); refrescarBases(); }),
+    );
+    li.appendChild(acc);
+    li.onclick = () => irA(lugarBase(b));
+    ul.appendChild(li);
+  }
+  $('coche-info').textContent = A.coche ? `${detalleBase(A.coche)} · aparcado ${fechaCorta(A.coche.fecha)}` : 'Se apunta solo al pasar de COCHE a A PIE.';
+  $('b-ir-coche').disabled = !A.coche;
   $('crono-info').textContent = `Crono ${pie.formatoCrono(pie.crono())}${pie.cronoPausado() ? ' (en pausa)' : ''} · andado ${formatoDistancia(pie.recorrido())} · ritmo ${pie.formatoRitmo(pie.ritmo())} min/km`;
   $('b-crono').textContent = pie.cronoPausado() ? 'REANUDAR CRONO' : 'PAUSAR CRONO';
 }
-$('b-base').onclick = () => { abrirPanel('p-base'); pintarBase(); };
-$('b-marcar-base').onclick = () => {
-  if (!pos) return aviso('Sin GPS: no puedo marcar la base');
-  if (A.base && !confirm('¿Cambiar la base a tu posición actual?')) return;
-  A.base = { coords: pos, fecha: Date.now() }; guardarAjustes(A);
-  ponerDatos(map, 'puntos-pie', pie.geojsonPuntos(A)); pintarBase(); aviso('Base marcada'); pie.vibrar('llegada');
+// Lista en el panel DESTINO: tocar = ir; + = añadir como parada del trayecto.
+function pintarListaBases() {
+  const ul = $('lista-bases'); ul.innerHTML = '';
+  if (!A.bases.length) ul.innerHTML = '<li><span>Sin bases. Márcalas con el botón de la bandera.</span></li>';
+  for (const b of A.bases) {
+    const li = document.createElement('li');
+    li.innerHTML = '<b></b><span></span>';
+    li.querySelector('b').textContent = b.nombre;
+    li.querySelector('span').textContent = detalleBase(b);
+    const veces = A.trayecto.filter((id) => id === b.id).length;
+    li.prepend(boton('+', () => { A.trayecto.push(b.id); refrescarBases(); }, 'mas' + (veces ? ' en' : '')));
+    li.onclick = () => irA(lugarBase(b));
+    ul.appendChild(li);
+  }
+}
+function basesTrayecto() { return A.trayecto.map((id) => A.bases.find((b) => b.id === id)).filter(Boolean); }
+function pintarTrayecto() {
+  const lista = basesTrayecto();
+  $('trayecto-caja').classList.toggle('oculto', !lista.length);
+  const ol = $('trayecto'); ol.innerHTML = '';
+  lista.forEach((b, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span></span>'; li.querySelector('span').textContent = b.nombre;
+    if (i > 0) li.append(boton('▲', () => { [A.trayecto[i - 1], A.trayecto[i]] = [A.trayecto[i], A.trayecto[i - 1]]; refrescarBases(); }));
+    li.append(boton('✕', () => { A.trayecto.splice(i, 1); refrescarBases(); }));
+    ol.appendChild(li);
+  });
+}
+$('b-iniciar-tr').onclick = () => {
+  const lista = basesTrayecto();
+  if (!lista.length) return;
+  const ultima = lista[lista.length - 1];
+  irA({ ...lugarBase(ultima), nombre: lista.map((b) => b.nombre).join(' → '), titulo: ultima.nombre,
+    paradas: lista.slice(0, -1).map((b) => ({ nombre: b.nombre, coords: b.coords, hecha: false })) });
 };
-$('b-borrar-base').onclick = () => { if (!confirm('¿Borrar la base?')) return; A.base = null; guardarAjustes(A); ponerDatos(map, 'puntos-pie', pie.geojsonPuntos(A)); pintarBase(); };
-$('b-ir-base').onclick = () => A.base && irA({ nombre: 'BASE', titulo: 'BASE', coords: A.base.coords, fijo: true });
+$('b-limpiar-tr').onclick = () => { A.trayecto = []; refrescarBases(); };
+$('b-base').onclick = () => { abrirPanel('p-base'); pintarBase(); };
+$('b-marcar-base').onclick = () => { if (!pos) return aviso('Sin GPS: no puedo marcar la base'); guardarBase(pos); };
+// Mantener pulsado el mapa (o clic derecho en el PC): guardar ese punto como base.
+// (Android puede dar las dos señales a la vez: lo que llega justo después de cerrar el diálogo se ignora.)
+let tPulsado = null, finPulsado = 0;
+function pulsado(ll) {
+  clearTimeout(tPulsado);
+  if (Date.now() - finPulsado < 1200) return;
+  guardarBase([ll.lng, ll.lat]); finPulsado = Date.now();
+}
+let inicioPulsado = null;
+map.on('touchstart', (e) => { clearTimeout(tPulsado); if (e.points.length !== 1) return; const ll = e.lngLat; inicioPulsado = e.point; tPulsado = setTimeout(() => pulsado(ll), 750); });
+map.on('touchmove', (e) => { if (!inicioPulsado || e.points.length !== 1 || e.point.dist(inicioPulsado) > 12) clearTimeout(tPulsado); });
+['touchend', 'touchcancel'].forEach((ev) => map.on(ev, () => clearTimeout(tPulsado)));
+map.on('contextmenu', (e) => pulsado(e.lngLat));
 $('b-ir-coche').onclick = () => A.coche && irA({ nombre: 'COCHE', titulo: 'COCHE', coords: A.coche.coords, fijo: true });
 $('b-crono').onclick = () => { pie.alternarCrono(); pintarBase(); pintarDatosPie(); };
 $('b-reiniciar').onclick = () => { if (!confirm('¿Poner a cero el cronómetro y borrar el rastro?')) return; pie.reiniciar(); ponerDatos(map, 'rastro-pie', pie.geojsonRastro()); pintarBase(); pintarDatosPie(); };
