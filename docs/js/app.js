@@ -563,7 +563,8 @@ function pintarListaBases() {
 function basesTrayecto() { return A.trayecto.map((id) => A.bases.find((b) => b.id === id)).filter(Boolean); }
 function pintarTrayecto() {
   const lista = basesTrayecto();
-  $('trayecto-caja').classList.toggle('oculto', !lista.length);
+  $('trayecto-vacio').classList.toggle('oculto', !!lista.length);
+  $('trayecto-botones').classList.toggle('oculto', !lista.length);
   const ol = $('trayecto'); ol.innerHTML = '';
   lista.forEach((b, i) => {
     const li = document.createElement('li');
@@ -618,11 +619,12 @@ function pintarRec() {
   $('b-rec').textContent = rec ? 'TERMINAR RECORRIDO' : 'EMPEZAR A REGISTRAR';
 }
 $('b-rec').onclick = async () => {
-  if (registro.estado()) { const v = await registro.terminar(); aviso(v ? 'Recorrido guardado' : 'Recorrido demasiado corto: descartado'); sincronizar(); }
+  if (registro.estado()) { const v = await registro.terminar(); aviso(v ? 'Recorrido guardado' : 'Recorrido de menos de 300 m: no se guarda'); sincronizar(); }
   else { registro.empezar(); aviso('Registrando'); }
   pintarRec(); pintarViajes();
 };
 $('b-sync').onclick = () => sincronizar(true);
+$('b-crear-ruta').onclick = () => { $('b-destino').click(); $('trayecto-caja').scrollIntoView({ block: 'start' }); };
 
 async function pintarViajes() {
   const ul = $('viajes'); ul.innerHTML = '';
@@ -651,7 +653,7 @@ async function sincronizar(manual = false) {
     const r = await registro.sincronizar(A.pc);
     $('st-cortex').textContent = r.pendientes ? `CORTEX ${r.pendientes}↑` : A.pc ? 'CORTEX ✓' : 'CORTEX —';
     $('st-cortex').className = 'st ' + (!r.pendientes && A.pc && !r.error ? 'ok' : '');
-    if (manual) $('sync-msg').textContent = r.error ? `No se pudo enviar: ${r.error}` : `Enviados ${r.enviados}. Pendientes ${r.pendientes}.`;
+    if (manual) $('sync-msg').textContent = r.error === 'sin PC configurado' ? 'Para enviar a Cortex, pon la dirección de tu PC en Ajustes (y deja el PC encendido con el servidor de ATLAS).' : r.error ? `No se pudo enviar: ${r.error}` : `Enviados ${r.enviados}. Pendientes ${r.pendientes}.`;
     if (r.enviados) { aviso(`${r.enviados} recorrido(s) guardado(s) en Cortex`); pintarViajes(); }
   } finally { sincronizando = false; }
 }

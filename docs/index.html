@@ -111,10 +111,11 @@
   <div class="segmentos sel-perfil"><button data-v="coche">COCHE</button><button data-v="pie">A PIE</button></div>
   <input id="buscar" type="search" placeholder="Dirección, lugar o coordenadas" autocomplete="off" enterkeyhint="search">
   <ul id="resultados" class="lista"></ul>
-  <div id="trayecto-caja" class="trayecto oculto">
-    <div class="sub">TRAYECTO POR BASES</div>
+  <div id="trayecto-caja" class="trayecto">
+    <div class="sub">RUTA POR BASES</div>
+    <p id="trayecto-vacio" class="nota">Toca «+» en las bases de abajo, en el orden en que quieras pasar por ellas. La última es el destino final.</p>
     <ol id="trayecto"></ol>
-    <div class="fila"><button id="b-iniciar-tr" class="principal">INICIAR TRAYECTO</button><button id="b-limpiar-tr">LIMPIAR</button></div>
+    <div class="fila" id="trayecto-botones"><button id="b-iniciar-tr" class="principal">INICIAR RUTA</button><button id="b-limpiar-tr">LIMPIAR</button></div>
   </div>
   <div class="sub">BASES · TOCA PARA IR · + PARA AÑADIR AL TRAYECTO</div>
   <ul id="lista-bases" class="lista"></ul>
@@ -141,6 +142,10 @@
 <!-- Panel: recorridos -->
 <section id="p-viajes" class="panel oculto">
   <div class="cab"><span>RECORRIDOS</span><button class="cerrar" data-cerrar>✕</button></div>
+  <div class="sub">PLANIFICAR UNA RUTA</div>
+  <div class="fila"><button id="b-crear-ruta" class="principal">CREAR RUTA POR BASES</button></div>
+  <p class="nota">Para ir a un sitio usa la lupa. Para una ruta con varias paradas, marca bases (bandera) y únelas aquí.</p>
+  <div class="sub">REGISTRO DE LO RECORRIDO (DIARIO PARA CORTEX)</div>
   <div class="fila"><button id="b-rec">EMPEZAR A REGISTRAR</button><button id="b-sync">ENVIAR A CORTEX</button></div>
   <p id="sync-msg" class="nota"></p>
   <ul id="viajes" class="lista"></ul>

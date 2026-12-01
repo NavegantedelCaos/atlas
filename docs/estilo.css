@@ -9,6 +9,7 @@
   --acento: #2ee07a;
   --aviso: #ffb000;
   --peligro: #ff3b2f;
+  --borde-boton: #3f6b50;
   --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
   --num: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --seguro-arriba: env(safe-area-inset-top, 0px);
@@ -23,6 +24,7 @@ body[data-modo="nocturno"] {
   --acento: #d8341a;
   --aviso: #ff6a1a;
   --peligro: #ff2a10;
+  --borde-boton: #6a1a0c;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; background: var(--fondo); color: var(--texto); overflow: hidden;
@@ -92,15 +94,16 @@ svg { display: block; }
 /* Botones laterales */
 #botones { position: fixed; z-index: 4; right: 10px; bottom: calc(var(--seguro-abajo) + 96px);
   display: flex; flex-direction: column; gap: 8px; }
-#botones button { width: 48px; height: 48px; display: grid; place-items: center; background: var(--panel);
-  border: 1px solid var(--linea); color: var(--texto); }
-#botones button.activo { color: var(--acento); border-color: var(--acento); }
+#botones button { width: 48px; height: 48px; display: grid; place-items: center; background: rgba(0, 0, 0, 0.9);
+  border: 1px solid var(--borde-boton); color: var(--fuerte); box-shadow: 0 0 0 1px #000, 0 2px 8px rgba(0, 0, 0, 0.8); }
+#botones button:active { background: var(--acento); color: #000; }
+#botones button.activo { color: #000; background: var(--acento); border-color: var(--acento); }
 #b-norte { position: relative; }
 #b-norte svg { transition: transform 0.25s linear; }
 #b-norte .n { fill: var(--peligro); stroke: none; }
 #b-norte span { position: absolute; bottom: 1px; left: 0; right: 0; font-size: 7px; letter-spacing: 0.1em; color: var(--tenue); }
 #b-norte.libre span { color: var(--aviso); }
-#botones svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+#botones svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; }
 #b-centrar { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(var(--seguro-abajo) + 100px);
   padding: 10px 18px; background: var(--panel); border: 1px solid var(--acento); color: var(--acento); font-size: 11px; letter-spacing: 0.25em; }
 
@@ -151,7 +154,8 @@ body.sigilo #radar { z-index: 7; }
 .lista li .borrar { float: right; clear: right; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--linea); font-size: 10px; letter-spacing: 0.15em; color: var(--tenue); }
 .lista li .borrar:active { border-color: var(--aviso); color: var(--aviso); }
 .fila { display: flex; gap: 8px; flex-wrap: wrap; }
-.fila button, .segmentos button { flex: 1; padding: 13px 10px; border: 1px solid var(--linea); font-size: 11px; letter-spacing: 0.18em; color: var(--texto); }
+.fila button, .segmentos button { flex: 1; padding: 13px 10px; border: 1px solid var(--borde-boton); font-size: 11px; letter-spacing: 0.18em; color: var(--fuerte); }
+.fila button:disabled { opacity: 0.35; }
 .fila button:active, .segmentos button:active { border-color: var(--acento); }
 .segmentos { display: flex; }
 .segmentos button + button { border-left: 0; }
