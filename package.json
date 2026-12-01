@@ -1,6 +1,6 @@
 {
   "name": "atlas",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "ATLAS · navegación táctica (web en docs/ y app Android con Capacitor)",
   "scripts": {
