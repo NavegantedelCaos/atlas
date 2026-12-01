@@ -695,7 +695,11 @@ function pintarEleven() {
   document.querySelectorAll('#aj-eleven-modelo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modeloEleven));
   document.querySelectorAll('#aj-eleven-vel button').forEach((b) => b.classList.toggle('activo', +b.dataset.v === +A.velEleven));
 }
-$('aj-eleven').onchange = (e) => { A.claveEleven = e.target.value.trim(); guardarAjustes(A); ponerEleven(); if (A.claveEleven) cargarVocesEleven(); };
+$('aj-eleven').onchange = (e) => {
+  A.claveEleven = e.target.value.trim(); guardarAjustes(A); ponerEleven();
+  if (/^AIza/.test(A.claveEleven)) { $('aj-eleven-msg').textContent = 'Esa es una clave de Gemini (empieza por AIza). Va más arriba, en ASISTENTE DE VOZ. La de ElevenLabs empieza por sk_.'; return; }
+  if (A.claveEleven) cargarVocesEleven();
+};
 async function cargarVocesEleven() {
   const m = $('aj-eleven-msg'), sel = $('aj-eleven-voz');
   if (!A.claveEleven) { m.textContent = 'Pega primero la clave de ElevenLabs.'; return; }
@@ -797,7 +801,13 @@ ponerPerfil(aPie ? 'pie' : 'coche', false);
 asistente.iniciar({ map, A, guardarAjustes, pos: () => pos, ruta: () => ruta, destino: () => destino, aPie: () => aPie,
   irA, terminarRuta, aviso, abrirPanel, cerrarPaneles });
 $('as-cerrar').onclick = () => { asistente.cerrar(); cerrarPaneles(); };
-$('aj-gemini').onchange = (e) => { A.claveGemini = e.target.value.trim(); A.modeloGemini = ''; guardarAjustes(A); };
+$('aj-gemini').onchange = (e) => {
+  A.claveGemini = e.target.value.trim(); A.modeloGemini = ''; guardarAjustes(A);
+  const m = $('aj-ia-msg');
+  if (/^sk_/.test(A.claveGemini)) m.textContent = 'Esa es una clave de ElevenLabs (empieza por sk_). Va más abajo, en VOZ DEL ASISTENTE. La de Gemini empieza por AIza.';
+  else if (A.claveGemini && !/^AIza/.test(A.claveGemini)) m.textContent = 'Ojo: las claves de Gemini empiezan por AIza. Comprueba que la has copiado entera.';
+  else if (A.claveGemini) $('aj-probar-ia').click();
+};
 $('aj-combustible').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.combustible = v; guardarAjustes(A); pintarAjustes(); };
 $('aj-probar-ia').onclick = async () => {
   const m = $('aj-ia-msg'); m.textContent = 'Probando…';

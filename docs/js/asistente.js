@@ -146,10 +146,11 @@ El usuario siempre quiere lo más cercano y lo más barato. Si pide algo de come
 async function gemini(texto, contexto) {
   const clave = (X.A.claveGemini || '').trim();
   if (!clave) return null;
+  if (/^sk_/.test(clave)) throw new Error('En el campo de Gemini está la clave de ElevenLabs (empieza por sk_). La de Gemini empieza por AIza');
   const cuerpo = {
     systemInstruction: { parts: [{ text: INSTRUCCIONES }] },
     contents: [...historial, { role: 'user', parts: [{ text: `Contexto: ${JSON.stringify(contexto)}\nUsuario: ${texto}` }] }],
-    generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 400 },
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 2048 },
   };
   let ultimo;
   for (const m of [X.A.modeloGemini, ...MODELOS].filter(Boolean)) {
@@ -157,9 +158,16 @@ async function gemini(texto, contexto) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: JSON.stringify(cuerpo),
       });
-      if (r.status === 404) { ultimo = new Error('Modelo no disponible'); continue; }
-      if (r.status === 429) throw new Error('Se ha agotado el cupo gratuito de Gemini por hoy');
-      if (r.status === 400 || r.status === 403) throw new Error('Gemini rechaza la petición: revise la clave en Ajustes');
+      if (!r.ok) {
+        // Se muestra el motivo exacto que da Google para poder diagnosticarlo.
+        let motivo = '';
+        try { const e = (await r.json()).error || {}; motivo = [e.status, e.message].filter(Boolean).join(': '); } catch {}
+        if (r.status === 404) { ultimo = new Error(`Modelo ${m} no disponible`); continue; }
+        if (r.status === 429) throw new Error('Se ha agotado el cupo gratuito de Gemini por ahora (' + (motivo || '429') + ')');
+        if (/API_KEY_INVALID|API key not valid|PERMISSION_DENIED|API_KEY|SERVICE_DISABLED|has not been used/i.test(motivo) || r.status === 401 || r.status === 403)
+          throw new Error('Clave de Gemini rechazada: ' + (motivo || r.status));
+        ultimo = new Error(`Gemini ${r.status} con ${m}: ${motivo}`); continue; // otro error: se prueba el siguiente modelo
+      }
       if (!r.ok) { ultimo = new Error('Gemini ' + r.status); continue; }
       const j = await r.json();
       const salida = (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
@@ -168,7 +176,7 @@ async function gemini(texto, contexto) {
       historial = [...historial, cuerpo.contents.at(-1), { role: 'model', parts: [{ text: salida }] }].slice(-8);
       return obj;
     } catch (e) {
-      if (/cupo|clave/.test(e.message)) throw e;
+      if (/cupo|Clave/.test(e.message)) throw e;
       ultimo = e;
     }
   }
