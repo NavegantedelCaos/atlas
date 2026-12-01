@@ -247,7 +247,19 @@ export async function buscar({ cat, extra, nombre, donde, pos, ruta, aPie, combu
     }
     return { lista: await buscarOSM({ cat, z, extra, nombre }), precios: false };
   };
+  // Siempre se intenta tener al menos 3 para comparar: si hay menos, se amplía la zona
+  // (cerca: radio ×2,5 hasta ~75 km; en ruta: pasillo más ancho y, si aun así no hay, alrededor).
   let r = await una(z);
-  if (!r.lista.length && z.tipo === 'cerca') { z = { ...z, radio: z.radio * 3 }; r = await una(z); }
-  return { ...r, z, lista: ordenar(r.lista, z) };
+  for (let i = 0; r.lista.length < 3 && i < 2; i++) {
+    z = z.tipo === 'cerca' ? { ...z, radio: z.radio * 2.5 } : { ...z, margen: z.margen * 2.5 };
+    const r2 = await una(z);
+    if (r2.lista.length > r.lista.length) r = r2;
+  }
+  if (r.lista.length < 3 && z.tipo === 'ruta') {
+    const zc = zona({ pos, ruta: null, donde: 'cerca', aPie, gas });
+    const r2 = await una({ ...zc, radio: zc.radio * 2.5 });
+    if (r2.lista.length > r.lista.length) { r = r2; z = { ...zc, radio: zc.radio * 2.5 }; }
+  }
+  const comparadas = r.lista.length;
+  return { ...r, z, comparadas, fechaPrecios: r.precios ? gasolineras?.fecha : null, lista: ordenar(r.lista, z) };
 }

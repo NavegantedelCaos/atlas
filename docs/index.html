@@ -181,6 +181,17 @@
     <select id="aj-nombre-voz"></select>
   </label>
   <div class="fila"><button id="aj-probar-voz">PROBAR VOZ</button></div>
+  <div class="sub">VOZ DEL ASISTENTE (ELEVENLABS)</div>
+  <label class="campo">CLAVE DE ELEVENLABS (OPCIONAL)
+    <input id="aj-eleven" type="password" placeholder="elevenlabs.io › perfil › API Keys" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="campo">VOZ
+    <select id="aj-eleven-voz"><option value="">— pega la clave y pulsa CARGAR VOCES —</option></select>
+  </label>
+  <div class="segmentos" id="aj-eleven-modelo"><button data-v="eleven_multilingual_v2">CALIDAD</button><button data-v="eleven_flash_v2_5">AHORRO</button></div>
+  <div class="segmentos" id="aj-eleven-vel"><button data-v="0.8">LENTA</button><button data-v="0.9">NORMAL</button><button data-v="1">RÁPIDA</button></div>
+  <div class="fila"><button id="aj-eleven-cargar">CARGAR VOCES</button><button id="aj-eleven-probar">PROBAR</button></div>
+  <p id="aj-eleven-msg" class="nota">Con clave y voz, el asistente responde con ElevenLabs (las indicaciones de conducción no cambian) y guarda cada frase en el móvil para no gastar cupo. Sin conexión o sin cupo, usa la voz del móvil. Para usar una voz de la Voice Library, antes pulsa «Add to my voices» en ElevenLabs. AHORRO gasta la mitad de cupo.</p>
   <div class="sub">ASISTENTE DE VOZ</div>
   <label class="campo">CLAVE DE GEMINI (GRATIS, OPCIONAL)
     <input id="aj-gemini" type="password" placeholder="Pega aquí la clave de aistudio.google.com" autocomplete="off" spellcheck="false">

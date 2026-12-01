@@ -6,6 +6,7 @@
 
 import { CLIPS } from './voz-clips.mjs';
 import { VozNativa } from './nativo.js';
+import * as eleven from './voz-eleven.js';
 
 let ctx = null;
 // En la app Android (WebView) no hay speechSynthesis: se usa la voz del sistema con un plugin nativo.
@@ -85,13 +86,16 @@ export function pitido(veces = 2, frec = 880) {
 }
 
 // ───────────────── Hablar (con cola propia para que cada frase tenga su apertura y cierre)
-export function decir(mensaje, urgente = false) {
+// asistente = true: frase del asistente de voz, que usa la voz de ElevenLabs si está configurada.
+// Las indicaciones de conducción siguen siempre con su voz de siempre.
+export function decir(mensaje, urgente = false, asistente = false) {
   if (!opciones.activa || !mensaje) return;
   const m = typeof mensaje === 'string' ? { texto: mensaje } : mensaje;
-  const grabado = usarGrabadas() && m.clips?.length;
-  if (!grabado && !hayVozSistema()) return;
+  const el = asistente && eleven.activa() && !!m.texto;
+  const grabado = !el && usarGrabadas() && m.clips?.length;
+  if (!el && !grabado && !hayVozSistema()) return;
   if (urgente) { cola = []; parar(); terminar(false); }
-  cola.push(grabado ? { clips: m.clips } : { texto: m.texto });
+  cola.push(el ? { texto: m.texto, eleven: true, clips: m.clips } : grabado ? { clips: m.clips } : { texto: m.texto });
   if (!hablando) siguiente();
 }
 
@@ -111,8 +115,14 @@ function siguiente() {
   const item = cola.shift();
   if (!item) return;
   hablando = true;
+  if (item.eleven) return reproducirEleven(item);
   if (item.clips) return reproducir(item.clips);
-  const texto = item.texto;
+  hablarSistema(item.texto);
+}
+
+// Voz del móvil (respaldo de ElevenLabs y voz por defecto).
+function hablarSistema(texto) {
+  if (!hayVozSistema()) return terminar(true);
   const radio = opciones.estilo === 'radio';
   const mio = ++turno, fin = () => { if (mio === turno) terminar(true); };
   guardia = setTimeout(fin, 2500 + texto.length * 110);
@@ -130,6 +140,55 @@ function siguiente() {
   if (radio) { abrirCanal(); setTimeout(() => speechSynthesis.speak(u), 170); }
   else speechSynthesis.speak(u);
 }
+
+// Filtro de radio sobre una voz grabada o generada: banda estrecha de walkie, un poco de saturación y ruido.
+function cadenaRadio(c, destino) {
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 320;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3300;
+  const pico = c.createBiquadFilter(); pico.type = 'peaking'; pico.frequency.value = 1700; pico.gain.value = 5; pico.Q.value = 1;
+  const sat = c.createWaveShaper(); const n = 1024, curva = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curva[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); }
+  sat.curve = curva;
+  const g = c.createGain(); g.gain.value = 0.9;
+  hp.connect(lp).connect(pico).connect(sat).connect(g).connect(destino);
+  return hp;
+}
+
+// ElevenLabs: se pide (o se saca de la caché) el audio y se reproduce, con efecto de radio en estilo RADIO.
+async function reproducirEleven(item) {
+  const c = audio(), mio = ++turno;
+  const radio = opciones.estilo === 'radio';
+  try {
+    if (!c) throw new Error('Sin audio');
+    const datos = await eleven.audio(item.texto);
+    if (mio !== turno) return; // se canceló mientras llegaba
+    const b = await c.decodeAudioData(datos);
+    if (mio !== turno) return;
+    if (radio) abrirCanal();
+    const f = c.createBufferSource(); f.buffer = b;
+    f.connect(radio ? cadenaRadio(c, c.destination) : c.destination);
+    const t = c.currentTime + (radio ? 0.17 : 0.02);
+    if (radio) ruidoFondo(c, t, b.duration);
+    f.start(t); sonando.push(f);
+    guardia = setTimeout(() => { if (mio === turno) { sonando = []; terminar(true); } }, (b.duration + (radio ? 0.25 : 0.05)) * 1000);
+  } catch (e) {
+    console.warn('ElevenLabs:', e.message);
+    if (mio !== turno) return;
+    // Respaldo: frases grabadas si las hay, y si no, la voz del móvil.
+    if (usarGrabadas() && item.clips?.length) return reproducir(item.clips);
+    hablarSistema(item.texto);
+  }
+}
+// Siseo suave debajo de la voz, como en una transmisión real.
+function ruidoFondo(c, t, dur) {
+  const n = Math.max(1, Math.floor(c.sampleRate * dur));
+  const buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * 0.012;
+  const src = c.createBufferSource(); src.buffer = buf;
+  const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2000; f.Q.value = 0.7;
+  src.connect(f).connect(c.destination); src.start(t); sonando.push(src);
+}
+export { eleven };
 
 function terminar(seguir) {
   turno++;

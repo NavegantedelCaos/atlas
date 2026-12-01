@@ -53,7 +53,7 @@ const mostrarRespuesta = (t) => { $('as-resp').textContent = t || ''; };
 async function hablar(texto, abrirDespues = false) {
   mostrarRespuesta(texto);
   if (!X.A.voz) { if (!abrirDespues) X.aviso(texto); return; }
-  voz.decir(texto, true);
+  voz.decir(texto, true, true); // voz del asistente (ElevenLabs si está configurada)
   if (!abrirDespues) return;
   await new Promise((ok) => setTimeout(ok, 400));
   for (let i = 0; i < 120 && voz.ocupada(); i++) await new Promise((ok) => setTimeout(ok, 150));
@@ -124,7 +124,8 @@ export function interpretar(textoOriginal, contexto = {}) {
   const marca = t.match(MARCAS)?.[1] || null;
   const restos = t.split(' ').filter((w) => w && !RELLENO.has(w) && !CATEGORIAS[cat].re.test(w) && !(marca && marca.includes(w)));
   const donde = RE.cerca.test(t) ? 'cerca' : RE.ruta.test(t) ? 'ruta' : null;
-  return { accion: 'buscar', cat, nombre: marca, donde, combustible: combustibleDe(t), claro: restos.length === 0, restos };
+  const prioridad = /barat|economic|mejor precio/.test(t) ? 'precio' : /mas cerca|cercan/.test(t) ? 'cerca' : null;
+  return { accion: 'buscar', cat, nombre: marca, donde, combustible: combustibleDe(t), prioridad, claro: restos.length === 0, restos };
 }
 
 // ───────────────── Gemini (nivel gratuito de Google AI Studio)
@@ -224,7 +225,7 @@ function deGemini(g, local) {
   const cat = CATEGORIAS[g.categoria] ? g.categoria : local?.cat || null;
   switch (g.accion) {
     case 'buscar': return { accion: 'buscar', cat: cat || 'otra', extra: Array.isArray(g.filtros) ? g.filtros : [], nombre: g.nombre || local?.nombre || null,
-      donde: g.donde || local?.donde || null, combustible: COMBUSTIBLES[g.combustible] ? g.combustible : local?.combustible || null };
+      donde: g.donde || local?.donde || null, prioridad: local?.prioridad || null, combustible: COMBUSTIBLES[g.combustible] ? g.combustible : local?.combustible || null };
     case 'ir': return { accion: 'ir', destino: g.destino };
     case 'elegir': return { accion: 'elegir', indice: +g.indice || 0 };
     case 'base': case 'coche': case 'terminar': case 'cancelar': return { accion: g.accion, nombre: g.nombre };
@@ -269,7 +270,7 @@ async function buscarYOfrecer(a) {
   const combustible = a.combustible || X.A.combustible || 'gasoleoA';
   ponerEstado('pensando');
   let r;
-  try { r = await buscar({ cat: a.cat, extra: a.extra, nombre: a.nombre, donde, pos, ruta, aPie: X.aPie(), combustible }); }
+  try { r = { cat: a.cat, ...(await buscar({ cat: a.cat, extra: a.extra, nombre: a.nombre, donde, pos, ruta, aPie: X.aPie(), combustible })) }; }
   catch (e) { ponerEstado(''); return hablar('No puedo buscar ahora: sin conexión con el mapa.'); }
   ponerEstado('');
   const C = CATEGORIAS[a.cat] || { uno: 'sitio', varios: 'sitios' };
@@ -278,6 +279,12 @@ async function buscarYOfrecer(a) {
     limpiar();
     return hablar(`No encuentro ${C.varios}${a.nombre ? ' ' + a.nombre : ''} ${enRuta ? 'en la ruta' : 'cerca'}.`);
   }
+  // Si pides «la más barata» o «la más cercana», esa va la primera.
+  if (a.prioridad) {
+    const k = a.prioridad === 'precio' ? 'mejor precio' : 'más cerca';
+    const i = r.lista.findIndex((s) => s.etiquetas?.includes(k));
+    if (i > 0) r.lista.unshift(...r.lista.splice(i, 1));
+  }
   ultimos = r.lista;
   pintar(r, combustible);
   const lista = r.lista.slice(0, 3);
@@ -285,8 +292,9 @@ async function buscarYOfrecer(a) {
     const et = s.etiquetas?.length ? `, ${s.etiquetas.join(' y ')}` : '';
     return `${['Uno', 'Dos', 'Tres'][i]}${et}: ${nombreCorto(s)}, ${enRuta ? 'en' : 'a'} ${distHablada(s.dist)}${s.precio ? `, a ${precioHablado(s.precio)}` : ''}.`;
   });
-  const cab = `${r.lista.length === 1 ? `Un${/a$/.test(C.uno) ? 'a' : ''} ${C.uno}` : `${r.lista.length} ${C.varios}`} ${enRuta ? 'en ruta' : 'cerca'}${r.precios ? `, precio de ${COMBUSTIBLES[combustible].nombre}` : ''}.`;
-  const nota = !r.precios && /gasolinera|hotel|restaurante|cafeteria/.test(a.cat) ? ' Por cercanía: no tengo precios de estos.' : '';
+  const cab = `${r.comparadas > r.lista.length ? `He comparado ${r.comparadas}. ` : ''}${r.lista.length === 1 ? `Un${/a$/.test(C.uno) ? 'a' : ''} ${C.uno}` : `${r.lista.length} ${C.varios}`} ${enRuta ? 'en ruta' : 'cerca'}${r.precios ? `, precio de ${COMBUSTIBLES[combustible].nombre}` : ''}.`;
+  const nota = !r.precios && a.cat === 'gasolinera' ? ' No he podido descargar los precios: van por cercanía.'
+    : !r.precios && /hotel|restaurante|cafeteria/.test(a.cat) ? ' Por cercanía: no tengo precios de estos.' : '';
   esperandoEleccion = true;
   await hablar(`${cab} ${partes.join(' ')}${nota} ¿Cuál?`, true);
   if (!esperandoEleccion) return; // ya se eligió tocando la lista
@@ -328,8 +336,13 @@ function pintar(r, combustible) {
     const el = document.createElement('div'); el.className = 'marca-sitio'; el.textContent = i + 1;
     marcas.push(new maplibregl.Marker({ element: el }).setLngLat(s.coords).addTo(X.map));
   });
-  $('as-nota').textContent = r.precios ? `Precios de ${COMBUSTIBLES[combustible].nombre}: Ministerio para la Transición Ecológica.` : 'Datos: © OpenStreetMap.';
+  const zonaTxt = r.z.tipo === 'ruta' ? `en la ruta (hasta ${formatoDistancia(r.z.margen)} de desvío)` : `a menos de ${formatoDistancia(r.z.radio)}`;
+  const hora = r.fechaPrecios ? new Date(r.fechaPrecios).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('as-nota').textContent = r.precios
+    ? `${r.comparadas} gasolineras comparadas ${zonaTxt}. Precios de ${COMBUSTIBLES[combustible].nombre} del Ministerio (descargados a las ${hora}). «Mejor opción» = precio de 40 litros más los kilómetros de desvío.`
+    : !r.precios && a_es_gas(r) ? 'Sin precios del Ministerio: ordenadas por cercanía. Datos: © OpenStreetMap.' : 'Datos: © OpenStreetMap.';
 }
+const a_es_gas = (r) => r.cat === 'gasolinera';
 function limpiarMarcas() { marcas.forEach((m) => m.remove()); marcas = []; }
 function limpiar() { limpiarMarcas(); ultimos = []; esperandoEleccion = false; const ul = $('as-lista'); if (ul) ul.innerHTML = ''; }
 export function cerrar() { parar(); limpiar(); ponerEstado(''); }

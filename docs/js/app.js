@@ -105,6 +105,8 @@ document.getElementById('velo').style.opacity = String(1 - (A.brillo || 1));
 
 // ───────────────── Voz y pitidos (ver voz.js)
 voz.configurar({ activa: A.voz, estilo: A.estiloVoz, nombre: A.nombreVoz });
+const ponerEleven = () => voz.eleven.configurar({ clave: A.claveEleven, vozId: A.vozEleven, modelo: A.modeloEleven, velocidad: +A.velEleven || 0.9 });
+ponerEleven();
 voz.cargarGrabadas(); // frases grabadas con efecto de radio, si las hay
 const decir = (texto, urgente) => voz.decir(texto, urgente);
 const pitido = voz.pitido;
@@ -664,6 +666,7 @@ addEventListener('online', () => sincronizar());
 // Ajustes
 function pintarAjustes() {
   $('aj-gemini').value = A.claveGemini || '';
+  pintarEleven();
   document.querySelectorAll('#aj-combustible button').forEach((b) => b.classList.toggle('activo', b.dataset.v === (A.combustible || 'gasoleoA')));
   $('aj-pc').value = A.pc; $('aj-voz').checked = A.voz; $('aj-radares').checked = A.radares; $('aj-auto').checked = A.autoRegistro;
   document.querySelectorAll('#aj-modo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modo));
@@ -679,6 +682,45 @@ $('aj-pc').onchange = (e) => { A.pc = e.target.value.trim(); guardarAjustes(A); 
 $('aj-voz').onchange = (e) => { A.voz = e.target.checked; guardarAjustes(A); voz.configurar({ activa: A.voz }); if (A.voz) decir(voz.mensaje('activada')); };
 $('aj-estilo-voz').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.estiloVoz = v; guardarAjustes(A); voz.configurar({ estilo: v }); pintarAjustes(); decir(voz.mensaje('activada'), true); };
 $('aj-nombre-voz').onchange = (e) => { A.nombreVoz = e.target.value; guardarAjustes(A); voz.configurar({ nombre: A.nombreVoz }); decir(voz.mensaje('activada'), true); };
+// Voz de ElevenLabs (ver voz-eleven.js)
+function pintarEleven() {
+  const sel = $('aj-eleven-voz');
+  if (A.vozEleven && ![...sel.options].some((o) => o.value === A.vozEleven)) {
+    const o = document.createElement('option'); o.value = A.vozEleven; o.textContent = A.nombreVozEleven || A.vozEleven; sel.appendChild(o);
+  }
+  sel.value = A.vozEleven || '';
+  $('aj-eleven').value = A.claveEleven || '';
+  document.querySelectorAll('#aj-eleven-modelo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modeloEleven));
+  document.querySelectorAll('#aj-eleven-vel button').forEach((b) => b.classList.toggle('activo', +b.dataset.v === +A.velEleven));
+}
+$('aj-eleven').onchange = (e) => { A.claveEleven = e.target.value.trim(); guardarAjustes(A); ponerEleven(); if (A.claveEleven) cargarVocesEleven(); };
+async function cargarVocesEleven() {
+  const m = $('aj-eleven-msg'), sel = $('aj-eleven-voz');
+  if (!A.claveEleven) { m.textContent = 'Pega primero la clave de ElevenLabs.'; return; }
+  m.textContent = 'Cargando voces…';
+  try {
+    const vs = await voz.eleven.listarVoces(A.claveEleven);
+    sel.innerHTML = '<option value="">— elige una voz —</option>';
+    for (const v of vs) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.detalle ? `${v.nombre} (${v.detalle})` : v.nombre; sel.appendChild(o); }
+    sel.value = vs.some((v) => v.id === A.vozEleven) ? A.vozEleven : '';
+    const c = await voz.eleven.cupo(A.claveEleven).catch(() => null);
+    m.textContent = `${vs.length} voces en tu cuenta.` + (c ? ` Cupo usado este mes: ${c.usados.toLocaleString('es-ES')} de ${c.limite.toLocaleString('es-ES')} caracteres.` : '');
+  } catch (e) { m.textContent = e.message; }
+}
+$('aj-eleven-cargar').onclick = cargarVocesEleven;
+$('aj-eleven-voz').onchange = (e) => {
+  A.vozEleven = e.target.value; A.nombreVozEleven = e.target.selectedOptions[0]?.textContent || ''; guardarAjustes(A); ponerEleven();
+  if (A.vozEleven) voz.decir('Asistente Atlas operativo. ¿Qué necesita?', true, true);
+};
+$('aj-eleven-modelo').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.modeloEleven = v; guardarAjustes(A); ponerEleven(); pintarEleven(); };
+$('aj-eleven-vel').onclick = (e) => { const v = +e.target.dataset.v; if (!v) return; A.velEleven = v; guardarAjustes(A); ponerEleven(); pintarEleven(); voz.decir('Asistente Atlas operativo. ¿Qué necesita?', true, true); };
+$('aj-eleven-probar').onclick = async () => {
+  const m = $('aj-eleven-msg');
+  if (!voz.eleven.activa()) { m.textContent = 'Falta la clave o la voz.'; return; }
+  m.textContent = 'Generando…';
+  try { await voz.eleven.audio('Atlas en línea. Gasolinera más barata a doce kilómetros. Cambio.'); m.textContent = 'Funciona. Escucha la prueba.'; voz.decir('Atlas en línea. Gasolinera más barata a doce kilómetros. Cambio.', true, true); }
+  catch (e) { m.textContent = e.message; }
+};
 $('aj-probar-voz').onclick = () => decir(voz.mensaje('radar', { distancia: hablarDistancia(400), metros: 400, limite: 80 }), true);
 $('aj-radares').onchange = (e) => { A.radares = e.target.checked; guardarAjustes(A); };
 $('aj-auto').onchange = (e) => { A.autoRegistro = e.target.checked; guardarAjustes(A); };

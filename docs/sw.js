@@ -3,7 +3,7 @@ const VERSION = 'atlas-0.11.0';
 const APP = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'iconos/icono.svg', 'iconos/icono-192.png',
   'js/app.js', 'js/mapa.js', 'js/ruta.js', 'js/geo.js', 'js/radares.js', 'js/radares-nucleo.mjs', 'js/registro.js', 'js/almacen.js', 'js/voz.js', 'js/voz-clips.mjs',
   'datos/radares-es.json',
-  'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/capacitor-core.js', 'js/nativo.js', 'js/enlace.js', 'js/pie.js', 'js/coords.js', 'js/asistente.js', 'js/sitios.js'];
+  'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/capacitor-core.js', 'js/nativo.js', 'js/enlace.js', 'js/pie.js', 'js/coords.js', 'js/asistente.js', 'js/sitios.js', 'js/voz-eleven.js'];
 const TESELAS = 'atlas-teselas';
 const MAX_TESELAS = 4000;
 
