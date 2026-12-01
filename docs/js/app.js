@@ -25,9 +25,21 @@ const map = new maplibregl.Map({
   container: 'mapa', style: estilo('tactico'), center: [-3.7038, 40.4168], zoom: 5.4,
   attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false, fadeDuration: 0,
 });
-map.touchZoomRotate.disableRotation();
 map.on('style.load', () => capasPropias(map, modoActual || 'tactico'));
-map.on('dragstart', () => { siguiendo = false; $('b-centrar').classList.remove('oculto'); });
+// Orientación: «rumbo» (el mapa gira con el coche), «norte» (norte arriba) o «libre» (girado a mano con dos dedos).
+let orientacion = A.orientacion === 'norte' ? 'norte' : 'rumbo', ultimoToque = 0;
+// Arrastrar el mapa deja de seguirte (para mirar otra cosa); a los 20 s sin tocar vuelve solo si vas en marcha.
+map.on('dragstart', (e) => { if (!e.originalEvent) return; siguiendo = false; ultimoToque = Date.now(); $('b-centrar').classList.remove('oculto'); });
+map.on('rotatestart', (e) => { if (e.originalEvent) { orientacion = 'libre'; pintarNorte(); } });
+map.on('rotate', pintarNorte);
+map.on('touchstart', () => { ultimoToque = Date.now(); });
+function pintarNorte() {
+  $('aguja').style.transform = `rotate(${-map.getBearing()}deg)`;
+  $('aguja').style.transformOrigin = '12px 12px';
+  $('norte-modo').textContent = { rumbo: 'RUMBO', norte: 'NORTE', libre: 'LIBRE' }[orientacion];
+  $('b-norte').classList.toggle('libre', orientacion === 'libre');
+}
+function recentrar() { siguiendo = true; $('b-centrar').classList.add('oculto'); seguir(true); }
 
 const elYo = document.createElement('div');
 elYo.className = 'yo';
@@ -102,7 +114,17 @@ function gpsWeb() {
   }, (e) => gpsError(e.code === 1), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }
 
+let malas = 0, avisadaAproximada = false;
 async function nuevaPosicion(p, velocidad, rumboGps, acc, t) {
+  // Posiciones muy imprecisas (de antenas, no del GPS) se ignoran si hace poco hubo una buena.
+  if (acc > 300) {
+    $('st-gps').textContent = `GPS APROX ±${Math.round(acc)} M`; $('st-gps').className = 'st';
+    if (++malas >= 4 && !avisadaAproximada) {
+      avisadaAproximada = true;
+      aviso('Ubicación aproximada: en Ajustes del móvil › Aplicaciones › ATLAS › Ubicación, activa «Usar ubicación precisa»');
+    }
+    if (pos && precision != null && precision < 100 && t - ultimoFix < 30000) return;
+  } else malas = 0;
   const previa = pos, tPrevio = ultimoFix;
   pos = p; precision = acc; ultimoFix = t;
   // Velocidad: la del GPS o, si no la da, la calculada entre puntos.
@@ -131,13 +153,25 @@ async function nuevaPosicion(p, velocidad, rumboGps, acc, t) {
     coordinates: registro.estado().puntos.map((q) => [q[1], q[0]]) } });
 }
 
-function seguir() {
+let primerCentrado = true;
+function seguir(ya) {
   if (!pos) return;
   const z = ruta ? Math.max(14.6, 17.4 - vel / 11) : Math.max(14, 16.5 - vel / 14);
   const alto = window.innerHeight;
-  map.easeTo({ center: pos, zoom: z, bearing: ruta && rumboActual != null ? rumboActual : (rumboActual ?? 0),
-    pitch: ruta ? 52 : 35, padding: { top: alto * 0.42, bottom: 90, left: 0, right: 0 }, duration: 900, easing: (x) => x });
+  const bearing = orientacion === 'norte' ? 0 : orientacion === 'libre' ? map.getBearing()
+    : (rumboActual != null && vel > 1.5 ? rumboActual : map.getBearing());
+  // Navegando, tu flecha va en el tercio de abajo para ver más carretera; sin ruta, en el centro.
+  const padding = ruta ? { top: alto * 0.42, bottom: 90, left: 0, right: 0 } : { top: 40, bottom: 90, left: 0, right: 0 };
+  const vista = { center: pos, zoom: z, bearing, pitch: ruta ? 52 : 35, padding };
+  // La primera posición (o al recentrar) salta directa: nada de un viaje lento desde el mapa de España.
+  if (primerCentrado || ya === true) { primerCentrado = false; map.jumpTo(vista); return; }
+  // Mientras tocas el mapa (zoom o giro con dos dedos) no se le mueve por debajo.
+  if (Date.now() - ultimoToque < 3000) return;
+  map.easeTo({ ...vista, duration: 900, easing: (x) => x });
 }
+setInterval(() => {
+  if (!siguiendo && pos && ruta && Date.now() - ultimoToque > 20000) recentrar();
+}, 2000);
 
 // ───────────────── Navegación
 async function irA(lugar) {
@@ -320,7 +354,17 @@ $('sigilo').addEventListener('dblclick', salirSigilo);
 let toqueSigilo = 0;
 $('sigilo').addEventListener('touchend', (e) => { const t = Date.now(); if (t - toqueSigilo < 350) { e.preventDefault(); salirSigilo(); } toqueSigilo = t; });
 function salirSigilo() { document.body.classList.remove('sigilo'); $('sigilo').classList.add('oculto'); }
-$('b-centrar').onclick = () => { siguiendo = true; $('b-centrar').classList.add('oculto'); seguir(); };
+$('b-centrar').onclick = recentrar;
+$('st-gps').onclick = recentrar;
+// Brújula: alterna rumbo arriba / norte arriba (y deshace el giro a mano).
+$('b-norte').onclick = () => {
+  orientacion = orientacion === 'rumbo' ? 'norte' : 'rumbo';
+  A.orientacion = orientacion; guardarAjustes(A); pintarNorte();
+  if (orientacion === 'norte') map.easeTo({ bearing: 0, duration: 400 });
+  else if (rumboActual != null) map.easeTo({ bearing: rumboActual, duration: 400 });
+  if (pos) recentrar();
+};
+pintarNorte();
 $('b-fin').onclick = () => terminarRuta(false);
 $('b-viajes').onclick = () => { abrirPanel('p-viajes'); pintarViajes(); };
 $('b-ajustes').onclick = () => { abrirPanel('p-ajustes'); pintarAjustes(); };
