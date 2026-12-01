@@ -151,6 +151,10 @@ body.sigilo #radar { z-index: 7; }
 .segmentos { display: flex; }
 .segmentos button + button { border-left: 0; }
 .segmentos button.activo { color: var(--acento); border-color: var(--acento); }
+.avanzado summary { font-size: 10px; letter-spacing: 0.2em; color: var(--tenue); padding: 6px 0; text-transform: uppercase; }
+.avanzado input { margin-top: 6px; font-size: 12px !important; }
+#aj-bloque-drive, #aj-bloque-pc { display: flex; flex-direction: column; gap: 10px; }
+#st-cortex { cursor: pointer; pointer-events: auto; }
 .campo { display: flex; flex-direction: column; gap: 6px; font-size: 10px; letter-spacing: 0.25em; color: var(--tenue); }
 .nota { font-size: 11px; color: var(--tenue); line-height: 1.5; letter-spacing: 0.02em; }
 .interruptor { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--linea); font-size: 13px; }

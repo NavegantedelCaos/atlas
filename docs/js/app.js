@@ -4,6 +4,7 @@ import { calcularRuta, progreso, iconoManiobra } from './ruta.js';
 import { distancia, rumbo, formatoDistancia, formatoDuracion, hora, esDeNoche } from './geo.js';
 import * as radares from './radares.js';
 import * as registro from './registro.js';
+import * as drive from './drive.js';
 import { ajustes, guardarAjustes } from './almacen.js';
 import * as voz from './voz.js';
 
@@ -311,22 +312,40 @@ async function pintarViajes() {
   }
 }
 
+const envio = () => A.envio || (A.pc ? 'pc' : 'drive');
+const clienteGoogle = () => (A.googleCliente || drive.CLIENTE_PRED).trim();
+if (envio() === 'drive') drive.cargarGoogle().catch(() => {}); // precarga: la ventana de Google debe abrirse justo tras el toque
+
 let sincronizando = false;
 async function sincronizar(manual = false) {
   if (sincronizando) return; sincronizando = true;
   try {
-    const r = await registro.sincronizar(A.pc);
-    $('st-cortex').textContent = r.pendientes ? `CORTEX ${r.pendientes}↑` : A.pc ? 'CORTEX ✓' : 'CORTEX —';
-    $('st-cortex').className = 'st ' + (!r.pendientes && A.pc && !r.error ? 'ok' : '');
-    if (manual) $('sync-msg').textContent = r.error ? `No se pudo enviar: ${r.error}` : `Enviados ${r.enviados}. Pendientes ${r.pendientes}.`;
+    const porDrive = envio() === 'drive';
+    const configurado = porDrive ? !!clienteGoogle() : !!A.pc;
+    const r = porDrive
+      ? await registro.sincronizar(configurado ? drive.enviarRecorrido : null, () => drive.permiso(clienteGoogle(), manual))
+      : await registro.sincronizar(configurado ? registro.enviarAlPC(A.pc) : null);
+    $('st-cortex').textContent = r.pendientes ? `CORTEX ${r.pendientes}↑` : configurado ? 'CORTEX ✓' : 'CORTEX —';
+    $('st-cortex').className = 'st ' + (!r.pendientes && configurado && !r.error ? 'ok' : '');
+    if (manual) {
+      const texto = r.error ? `No se pudo enviar: ${r.error}` : `Enviados ${r.enviados}. Pendientes ${r.pendientes}.`;
+      $('sync-msg').textContent = texto;
+      if (r.error || !r.enviados) aviso(r.pendientes || r.error ? texto : 'Nada pendiente: todo está en Cortex');
+    }
     if (r.enviados) { aviso(`${r.enviados} recorrido(s) guardado(s) en Cortex`); pintarViajes(); }
   } finally { sincronizando = false; }
 }
 setInterval(sincronizar, 60000);
+$('st-cortex').onclick = () => sincronizar(true); // con la cuenta Google, el envío necesita un toque si el permiso caducó
 addEventListener('online', () => sincronizar());
 
 // Ajustes
 function pintarAjustes() {
+  $('aj-gcid').value = A.googleCliente || drive.CLIENTE_PRED;
+  document.querySelectorAll('#aj-envio button').forEach((b) => b.classList.toggle('activo', b.dataset.v === envio()));
+  $('aj-bloque-drive').classList.toggle('oculto', envio() !== 'drive');
+  $('aj-bloque-pc').classList.toggle('oculto', envio() !== 'pc');
+  $('aj-google').textContent = drive.conectado() ? 'DESCONECTAR CUENTA GOOGLE' : 'CONECTAR CUENTA GOOGLE';
   $('aj-pc').value = A.pc; $('aj-voz').checked = A.voz; $('aj-radares').checked = A.radares; $('aj-auto').checked = A.autoRegistro;
   document.querySelectorAll('#aj-modo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modo));
   document.querySelectorAll('#aj-estilo-voz button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.estiloVoz));
@@ -337,6 +356,19 @@ function pintarAjustes() {
   document.querySelectorAll('#aj-brillo button').forEach((b) => b.classList.toggle('activo', +b.dataset.v === (A.brillo || 1)));
   $('aj-radares-info').textContent = `${radares.lista.length.toLocaleString('es-ES')} radares fijos · actualizados ${radares.fecha ? new Date(radares.fecha).toLocaleDateString('es-ES') : '—'}`;
 }
+$('aj-envio').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.envio = v; guardarAjustes(A); if (v === 'drive') drive.cargarGoogle().catch(() => {}); pintarAjustes(); sincronizar(); };
+$('aj-gcid').onchange = (e) => { A.googleCliente = e.target.value.trim(); guardarAjustes(A); };
+$('aj-google').onclick = async () => {
+  const m = $('aj-google-msg');
+  if (drive.conectado()) { drive.desconectar(); m.textContent = 'Cuenta Google desconectada.'; return pintarAjustes(); }
+  m.textContent = 'Abriendo Google…';
+  try {
+    await drive.permiso(clienteGoogle(), true);
+    const email = await drive.cuenta();
+    m.textContent = `Conectado${email ? ' como ' + email : ''}. Los recorridos van a Drive › «${drive.NOMBRE_CARPETA}».`;
+    pintarAjustes(); sincronizar(true);
+  } catch (e) { m.textContent = 'No se pudo conectar: ' + e.message; }
+};
 $('aj-pc').onchange = (e) => { A.pc = e.target.value.trim(); guardarAjustes(A); };
 $('aj-voz').onchange = (e) => { A.voz = e.target.checked; guardarAjustes(A); voz.configurar({ activa: A.voz }); if (A.voz) decir(voz.frase('activada')); };
 $('aj-estilo-voz').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.estiloVoz = v; guardarAjustes(A); voz.configurar({ estilo: v }); pintarAjustes(); decir(voz.frase('activada'), true); };

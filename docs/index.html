@@ -108,11 +108,24 @@
 <!-- Panel: ajustes -->
 <section id="p-ajustes" class="panel oculto">
   <div class="cab"><span>AJUSTES</span><button class="cerrar" data-cerrar>✕</button></div>
-  <label class="campo">DIRECCIÓN DEL PC (CORTEX)
-    <input id="aj-pc" type="url" placeholder="https://tu-pc.tu-red.ts.net:8443" autocomplete="off">
-  </label>
-  <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
-  <p id="aj-pc-msg" class="nota"></p>
+  <div class="sub">RECORRIDOS A CORTEX</div>
+  <div class="segmentos" id="aj-envio">
+    <button data-v="drive">CUENTA GOOGLE</button><button data-v="pc">PC</button>
+  </div>
+  <div id="aj-bloque-drive">
+    <div class="fila"><button id="aj-google">CONECTAR CUENTA GOOGLE</button></div>
+    <p id="aj-google-msg" class="nota">Los recorridos se guardan en tu Google Drive, carpeta «ATLAS Recorridos». Google Drive para escritorio los trae al PC.</p>
+    <details class="avanzado"><summary>ID de cliente de Google</summary>
+      <input id="aj-gcid" type="url" inputmode="text" placeholder="123….apps.googleusercontent.com" autocomplete="off">
+    </details>
+  </div>
+  <div id="aj-bloque-pc">
+    <label class="campo">DIRECCIÓN DEL PC (CORTEX)
+      <input id="aj-pc" type="url" placeholder="https://tu-pc.tu-red.ts.net:8443" autocomplete="off">
+    </label>
+    <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
+    <p id="aj-pc-msg" class="nota"></p>
+  </div>
   <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz</span></label>
   <div class="sub">ESTILO DE VOZ</div>
   <div class="segmentos" id="aj-estilo-voz">

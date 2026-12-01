@@ -88,19 +88,28 @@ async function nombreLugar(p) {
   } catch { return null; }
 }
 
-// Envía a Cortex los viajes pendientes. Devuelve {enviados, pendientes, error}.
-export async function sincronizar(pc) {
+// Envío al servidor de ATLAS en el PC. Devuelve la ruta de la nota en Cortex.
+export function enviarAlPC(pc) {
+  return async (v) => {
+    const r = await fetch(pc.replace(/\/$/, '') + '/api/recorridos', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
+    if (!r.ok) throw new Error('El PC respondió ' + r.status);
+    return (await r.json()).nota;
+  };
+}
+
+// Envía a Cortex los viajes pendientes con «enviar» (PC o Google Drive). Devuelve {enviados, pendientes, error}.
+// «preparar» se llama solo si hay algo que enviar (p. ej. pedir permiso a Google).
+export async function sincronizar(enviar, preparar = null) {
   const viajes = await leerViajes();
   const pendientes = viajes.filter((v) => v.estado === 'pendiente');
-  if (!pc) return { enviados: 0, pendientes: pendientes.length, error: 'sin PC configurado' };
   let enviados = 0, error = null;
-  for (const v of pendientes) {
+  if (!enviar) error = 'sin destino configurado';
+  else if (pendientes.length && preparar) { try { await preparar(); } catch (e) { error = e.message; } }
+  if (!error) for (const v of pendientes) {
     try {
-      const r = await fetch(pc.replace(/\/$/, '') + '/api/recorridos', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
-      if (!r.ok) throw new Error('El PC respondió ' + r.status);
-      const j = await r.json();
-      v.estado = 'enviado'; v.nota = j.nota; v.enviado = Date.now();
+      const nota = await enviar(v);
+      v.estado = 'enviado'; v.nota = nota; v.enviado = Date.now();
       await guardarViaje(v); enviados++;
     } catch (e) { error = e.message; break; }
   }
