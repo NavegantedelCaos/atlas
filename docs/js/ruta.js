@@ -7,22 +7,28 @@ const SERVIDORES = [
   'https://routing.openstreetmap.de/routed-car/route/v1/driving/',
   'https://router.project-osrm.org/route/v1/driving/',
 ];
+// Perfil A PIE (aceras, calles peatonales, escaleras y parques; sin sentidos únicos). Mismo servidor de FOSSGIS.
+const SERVIDORES_PIE = ['https://routing.openstreetmap.de/routed-foot/route/v1/driving/'];
 
-export async function calcularRuta(desde, hasta, rumboActual = null) {
+export async function calcularRuta(desde, hasta, rumboActual = null, perfil = 'coche') {
+  const pie = perfil === 'pie';
   const coords = `${desde[0].toFixed(6)},${desde[1].toFixed(6)};${hasta[0].toFixed(6)},${hasta[1].toFixed(6)}`;
   // radiuses: el inicio se ajusta a una calle cercana (≤ 35 m) para no engancharse a otra paralela.
-  let consulta = `?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true&radiuses=35;unlimited`;
+  let consulta = pie
+    ? `?overview=full&geometries=geojson&steps=true&alternatives=false&radiuses=60;unlimited`
+    : `?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true&radiuses=35;unlimited`;
   // El rumbo hace que la ruta salga en el sentido en que circulas (sin mandarte a contramano ni a dar la vuelta).
-  if (rumboActual != null) consulta += `&bearings=${Math.round(rumboActual)},45;`;
+  // A pie no hace falta: puedes darte la vuelta donde quieras.
+  if (rumboActual != null && !pie) consulta += `&bearings=${Math.round(rumboActual)},45;`;
   let ultimo = null;
-  for (const base of SERVIDORES) {
+  for (const base of pie ? SERVIDORES_PIE : SERVIDORES) {
     try {
       let r = await fetch(base + coords + consulta);
       // Si con el rumbo o el radio no encuentra calle, se repite sin ellos.
       if (r.status === 400) r = await fetch(base + coords + '?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true');
       if (!r.ok) { ultimo = new Error('El servidor de rutas no responde (' + r.status + ')'); continue; }
       const j = await r.json();
-      if (j.code !== 'Ok' || !j.routes?.length) { ultimo = new Error('No hay ruta por carretera hasta ese punto'); continue; }
+      if (j.code !== 'Ok' || !j.routes?.length) { ultimo = new Error(pie ? 'No hay ruta a pie hasta ese punto' : 'No hay ruta por carretera hasta ese punto'); continue; }
       return prepararRuta(j.routes[0]);
     } catch (e) { ultimo = new Error('Sin conexión con el servidor de rutas'); }
   }

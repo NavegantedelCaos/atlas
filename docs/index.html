@@ -33,6 +33,7 @@
   <div class="datos">
     <div class="dist" id="mn-dist">—</div>
     <div class="texto" id="mn-texto"></div>
+    <div class="wp solo-pie" id="mn-wp"></div>
   </div>
   <div class="luego oculto" id="mn-luego"><span>LUEGO</span><div id="mn-luego-icono"></div></div>
 </section>
@@ -54,6 +55,8 @@
   <button id="b-destino" title="Destino" aria-label="Destino">
     <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
   </button>
+  <button id="b-perfil" title="Coche / a pie" aria-label="Coche o a pie"></button>
+  <button id="b-vista" class="solo-pie" title="Vista de águila (2D) o 3D esquemática" aria-label="Vista 2D o 3D">2D</button>
   <button id="b-noche" title="Modo nocturno rojo" aria-label="Modo nocturno">
     <svg viewBox="0 0 24 24"><path d="M19 15.5A8 8 0 0 1 8.5 5a8 8 0 1 0 10.5 10.5Z"/></svg>
   </button>
@@ -95,6 +98,7 @@
 <!-- Panel: destino -->
 <section id="p-destino" class="panel oculto">
   <div class="cab"><span>DESTINO</span><button class="cerrar" data-cerrar>✕</button></div>
+  <div class="segmentos sel-perfil"><button data-v="coche">COCHE</button><button data-v="pie">A PIE</button></div>
   <input id="buscar" type="search" placeholder="Dirección, lugar o coordenadas" autocomplete="off" enterkeyhint="search">
   <ul id="resultados" class="lista"></ul>
   <div class="sub">RECIENTES</div>
@@ -128,6 +132,10 @@
   <div class="fila"><button id="aj-probar-voz">PROBAR VOZ</button></div>
   <label class="interruptor"><input type="checkbox" id="aj-radares"><span>Avisos de radar</span></label>
   <label class="interruptor"><input type="checkbox" id="aj-auto"><span>Registrar recorridos solo</span></label>
+  <div class="sub">DESPLAZAMIENTO</div>
+  <div class="segmentos sel-perfil"><button data-v="coche">COCHE</button><button data-v="pie">A PIE</button></div>
+  <p class="nota">A pie: ruta peatonal, vista de águila o 3D (botón 2D/3D), waypoints WP1, WP2… y avisos por vibración. Izquierda: tres toques cortos. Derecha: dos largos. Al llegar al giro, el patrón se repite.</p>
+  <div class="fila"><button id="aj-vib-izq">VIBRAR IZQ</button><button id="aj-vib-dcha">VIBRAR DCHA</button></div>
   <div class="sub">MODO DE COLOR</div>
   <div class="segmentos" id="aj-modo">
     <button data-v="auto">AUTO</button><button data-v="tactico">TÁCTICO</button><button data-v="nocturno">NOCTURNO</button>
