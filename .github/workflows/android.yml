@@ -81,3 +81,15 @@ jobs:
           TAG="v${ATLAS_VERSION_NAME}"
           gh release create "$TAG" salida/ATLAS.apk --title "ATLAS ${ATLAS_VERSION_NAME}" \
             --notes "App Android de ATLAS. Descarga **ATLAS.apk** desde el móvil e instálala (se actualiza encima de la anterior)." --latest
+
+      # Copia pública solo con el APK, para que el botón ACTUALIZAR funcione aunque el código sea privado.
+      # Necesita el secreto ATLAS_DESCARGAS_TOKEN (token con permiso de escritura en atlas-descargas); sin él se salta.
+      - name: Publicar en atlas-descargas
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ secrets.ATLAS_DESCARGAS_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "Sin ATLAS_DESCARGAS_TOKEN: no se copia a atlas-descargas."; exit 0; fi
+          TAG="v${ATLAS_VERSION_NAME}"
+          gh release create "$TAG" salida/ATLAS.apk -R "${{ github.repository_owner }}/atlas-descargas" \
+            --title "ATLAS ${ATLAS_VERSION_NAME}" --notes "APK de ATLAS. Se instala encima de la anterior." --latest
