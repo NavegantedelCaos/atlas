@@ -1,17 +1,32 @@
 // Rutas con OSRM (OpenStreetMap) e instrucciones en español.
 import { distancia, proyectar } from './geo.js';
 
-const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+// Servidores OSRM con perfil de COCHE (respeta sentidos únicos, giros prohibidos y accesos).
+// Primero el de FOSSGIS (el que usa openstreetmap.org, datos al día); si falla, el de demostración.
+const SERVIDORES = [
+  'https://routing.openstreetmap.de/routed-car/route/v1/driving/',
+  'https://router.project-osrm.org/route/v1/driving/',
+];
 
 export async function calcularRuta(desde, hasta, rumboActual = null) {
   const coords = `${desde[0].toFixed(6)},${desde[1].toFixed(6)};${hasta[0].toFixed(6)},${hasta[1].toFixed(6)}`;
-  let url = `${OSRM}${coords}?overview=full&geometries=geojson&steps=true&alternatives=false`;
-  if (rumboActual != null) url += `&bearings=${Math.round(rumboActual)},60;`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('El servidor de rutas no responde (' + r.status + ')');
-  const j = await r.json();
-  if (j.code !== 'Ok' || !j.routes?.length) throw new Error('No hay ruta por carretera hasta ese punto');
-  return prepararRuta(j.routes[0]);
+  // radiuses: el inicio se ajusta a una calle cercana (≤ 35 m) para no engancharse a otra paralela.
+  let consulta = `?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true&radiuses=35;unlimited`;
+  // El rumbo hace que la ruta salga en el sentido en que circulas (sin mandarte a contramano ni a dar la vuelta).
+  if (rumboActual != null) consulta += `&bearings=${Math.round(rumboActual)},45;`;
+  let ultimo = null;
+  for (const base of SERVIDORES) {
+    try {
+      let r = await fetch(base + coords + consulta);
+      // Si con el rumbo o el radio no encuentra calle, se repite sin ellos.
+      if (r.status === 400) r = await fetch(base + coords + '?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true');
+      if (!r.ok) { ultimo = new Error('El servidor de rutas no responde (' + r.status + ')'); continue; }
+      const j = await r.json();
+      if (j.code !== 'Ok' || !j.routes?.length) { ultimo = new Error('No hay ruta por carretera hasta ese punto'); continue; }
+      return prepararRuta(j.routes[0]);
+    } catch (e) { ultimo = new Error('Sin conexión con el servidor de rutas'); }
+  }
+  throw ultimo;
 }
 
 function prepararRuta(ruta) {
@@ -22,9 +37,13 @@ function prepararRuta(ruta) {
   let inicio = 0;
   const lista = pasos.map((s) => {
     const m = s.maneuver;
-    // Cambios de nombre o «sigue recto»: no son maniobras; ni se muestran ni se anuncian.
-    const menor = (m.type === 'new name' || m.type === 'continue' || m.type === 'notification')
-      && ['straight', 'slight left', 'slight right', undefined].includes(m.modifier);
+    // Lo que no es una maniobra real no se muestra ni se anuncia: cambios de nombre, «sigue recto»
+    // y la salida de una rotonda (la salida ya se dijo al entrar: «Rotonda. Segunda salida»).
+    const recto = [undefined, 'straight'].includes(m.modifier);
+    const menor = m.type === 'exit roundabout' || m.type === 'exit rotary'
+      || ((m.type === 'new name' || m.type === 'continue' || m.type === 'notification') && (recto || /slight/.test(m.modifier)))
+      || (recto && ['turn', 'fork', 'merge', 'end of road'].includes(m.type))
+      || (recto && m.type === 'roundabout turn' && !m.exit);
     const p = { ...s, inicio, menor, texto: instruccion(s), via: s.ref || s.name || '' };
     inicio += s.distance;
     return p;
@@ -86,7 +105,7 @@ export function instruccion(s) {
       const n = m.exit; return `En la rotonda, toma la ${ORD[n] || n + 'ª'} salida${por}`;
     }
     case 'exit roundabout': case 'exit rotary': return `Sal de la rotonda${por}`;
-    case 'roundabout turn': return `En la rotonda, ${LADO[mod] || 'continúa'}${por}`;
+    case 'roundabout turn': return m.exit ? `En la rotonda, toma la ${ORD[m.exit] || m.exit + 'ª'} salida${por}` : `En la rotonda, ${LADO[mod] || 'continúa'}${por}`;
     case 'off ramp': return `Toma la salida${s.exits ? ' ' + s.exits.split(';')[0] : ''}${hacia || por}`;
     case 'on ramp': return `Incorpórate${por}${hacia}`;
     case 'fork': return `${cap(MANTENTE[mod] || 'mantente en el carril central')}${hacia || por}`;
