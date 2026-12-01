@@ -8,6 +8,7 @@ import { ajustes, guardarAjustes } from './almacen.js';
 import * as voz from './voz.js';
 import { nativa, GeoNativo, Despierta, Enlace, HttpNativo } from './nativo.js';
 import { analizar, resolver } from './enlace.js';
+import * as pie from './pie.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
@@ -19,13 +20,15 @@ if (params.get('pc')) { A.pc = params.get('pc'); guardarAjustes(A); }
 let pos = null, precision = null, vel = 0, rumboActual = null, ultimoFix = null;
 let siguiendo = true, ruta = null, destino = null, avisos = new Set(), desvios = 0, ultimoRecalculo = 0;
 let modoActual = 'tactico', simulador = null, radarVisible = null;
+// Modo A PIE: perfil peatonal, vista de águila o 3D, waypoints y vibración (ver pie.js).
+let aPie = A.perfil === 'pie', wps = [], ultimoPr = null;
 
 // ───────────────── Mapa
 const map = new maplibregl.Map({
   container: 'mapa', style: estilo('tactico'), center: [-3.7038, 40.4168], zoom: 5.4,
   attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false, fadeDuration: 0,
 });
-map.on('style.load', () => capasPropias(map, modoActual || 'tactico'));
+map.on('style.load', () => { capasPropias(map, modoActual || 'tactico'); pie.capas(map, modoActual || 'tactico'); });
 // Orientación: «rumbo» (el mapa gira con el coche), «norte» (norte arriba) o «libre» (girado a mano con dos dedos).
 let orientacion = A.orientacion === 'norte' ? 'norte' : 'rumbo', ultimoToque = 0;
 // Arrastrar el mapa deja de seguirte (para mirar otra cosa); a los 20 s sin tocar vuelve solo si vas en marcha.
@@ -45,6 +48,28 @@ const elYo = document.createElement('div');
 elYo.className = 'yo';
 elYo.innerHTML = '<svg viewBox="0 0 32 32"><path d="M16 3 27 28 16 22 5 28Z" fill="currentColor" stroke="#000" stroke-width="1.5"/></svg>';
 const marcador = new maplibregl.Marker({ element: elYo, rotationAlignment: 'map', pitchAlignment: 'map' });
+const FLECHA = elYo.innerHTML;
+
+// ───────────────── Coche / a pie
+function ponerPerfil(p, avisar = true) {
+  aPie = p === 'pie'; A.perfil = aPie ? 'pie' : 'coche'; guardarAjustes(A);
+  document.body.classList.toggle('pie', aPie);
+  elYo.innerHTML = aPie ? pie.MARCADOR_PIE : FLECHA;
+  elYo.classList.toggle('yo-pie', aPie);
+  $('b-perfil').innerHTML = aPie ? ICONO_PIE : ICONO_COCHE;
+  $('b-perfil').classList.toggle('activo', aPie);
+  document.querySelectorAll('.sel-perfil button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.perfil));
+  if (aPie) pie.activarBrujula(); else pie.pararBrujula();
+  pie.ponerVista3d(map, aPie && !!A.vista3d);
+  pie.rutaFina(map, aPie);
+  $('b-vista').textContent = A.vista3d ? '3D' : '2D';
+  if (!aPie) { ponerDatos(map, 'waypoints', { type: 'FeatureCollection', features: [] }); ponerDatos(map, 'linea-wp', pie.lineaWp()); }
+  if (avisar) aviso(aPie ? 'Modo a pie' : 'Modo coche');
+  if (ruta && destino && avisar) irA(destino, true); // misma ruta con el otro perfil
+  else if (siguiendo) seguir();
+}
+const ICONO_COCHE = '<svg viewBox="0 0 24 24"><path d="M4 16V12l2-5h12l2 5v4M4 16h16M4 16v2h3v-2M17 16v2h3v-2M4 12h16"/><circle cx="7.5" cy="14" r=".8"/><circle cx="16.5" cy="14" r=".8"/></svg>';
+const ICONO_PIE = '<svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="1.8"/><path d="M10 21l2-6-2-3 1-5 4 3h3M12 15l3 2v4M11 7l-3 3v3"/></svg>';
 
 function ponerModo(m) {
   if (m === modoActual) return;
@@ -137,14 +162,14 @@ async function nuevaPosicion(p, velocidad, rumboGps, acc, t) {
   $('st-gps').textContent = `GPS ±${Math.round(acc)} M`;
   $('st-gps').className = 'st ' + (acc < 30 ? 'ok' : '');
   marcador.setLngLat(p); if (!marcador._map) marcador.addTo(map);
-  if (rumboActual != null) marcador.setRotation(rumboActual);
+  if (!aPie && rumboActual != null) marcador.setRotation(rumboActual);
   const kmh = Math.round(vel * 3.6);
   $('hud-vel').textContent = kmh; $('sg-vel').textContent = kmh;
   $('hud-rumbo').textContent = rumboActual == null ? '---' : String(Math.round(rumboActual)).padStart(3, '0') + '°';
 
   if (siguiendo) seguir();
   if (ruta) guiar();
-  if (A.radares) vigilarRadares();
+  if (A.radares && !aPie) vigilarRadares();
   // Las posiciones simuladas no se graban: las pruebas en casa no llegan a Cortex.
   const ev = simulador ? null : await registro.punto(p, vel, t, A.autoRegistro);
   if (ev === 'inicio') { aviso('Registro de recorrido iniciado'); pintarRec(); }
@@ -162,7 +187,11 @@ function seguir(ya) {
     : (rumboActual != null && vel > 1.5 ? rumboActual : map.getBearing());
   // Navegando, tu flecha va en el tercio de abajo para ver más carretera; sin ruta, en el centro.
   const padding = ruta ? { top: alto * 0.42, bottom: 90, left: 0, right: 0 } : { top: 40, bottom: 90, left: 0, right: 0 };
-  const vista = { center: pos, zoom: z, bearing, pitch: ruta ? 52 : 35, padding };
+  // A pie: vista de águila (cenital, zoom que se acerca solo antes de cada giro) o 3D esquemática (ver pie.js).
+  const vista = aPie
+    ? pie.vista({ pos, orientacion, bearingMapa: map.getBearing(), rumbo: pie.rumboVista(rumboActual, vel),
+        hastaGiro: ruta && ultimoPr ? ultimoPr.hastaManiobra : null, vista3d: !!A.vista3d, navegando: !!ruta })
+    : { center: pos, zoom: z, bearing, pitch: ruta ? 52 : 35, padding };
   // La primera posición (o al recentrar) salta directa: nada de un viaje lento desde el mapa de España.
   if (primerCentrado || ya === true) { primerCentrado = false; map.jumpTo(vista); return; }
   // Mientras tocas el mapa (zoom o giro con dos dedos) no se le mueve por debajo.
@@ -174,18 +203,19 @@ setInterval(() => {
 }, 2000);
 
 // ───────────────── Navegación
-async function irA(lugar) {
+async function irA(lugar, cambioPerfil = false) {
   cerrarPaneles();
   const origen = pos || map.getCenter().toArray();
   if (!pos) aviso('Sin GPS: la ruta sale del centro del mapa');
   try {
-    ruta = await calcularRuta(origen, lugar.coords, vel > 3 ? rumboActual : null);
+    ruta = await calcularRuta(origen, lugar.coords, vel > 3 ? rumboActual : null, A.perfil);
   } catch (e) { return aviso(e.message); }
-  destino = lugar; avisos = new Set(); desvios = 0;
+  destino = lugar; avisos = new Set(); desvios = 0; ultimoPr = null;
+  ponerWaypoints();
   ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
   ponerDatos(map, 'destino', { type: 'Feature', geometry: { type: 'Point', coordinates: lugar.coords } });
   A.recientes = [lugar, ...A.recientes.filter((r) => r.nombre !== lugar.nombre)].slice(0, 8); guardarAjustes(A);
-  if (!simulador) { registro.empezar(Date.now(), lugar.nombre); pintarRec(); }
+  if (!simulador && !cambioPerfil && !registro.estado()) { registro.empezar(Date.now(), lugar.nombre); pintarRec(); }
   $('maniobra').classList.remove('oculto'); $('hud-eta').classList.remove('oculto'); $('hud').classList.add('navegando');
   siguiendo = true; $('b-centrar').classList.add('oculto');
   if (!pos) { const b = new maplibregl.LngLatBounds(); ruta.coords.forEach((c) => b.extend(c)); map.fitBounds(b, { padding: 80 }); }
@@ -195,7 +225,9 @@ async function irA(lugar) {
 }
 
 function terminarRuta(llegada = false) {
-  ruta = null; destino = null;
+  ruta = null; destino = null; wps = []; ultimoPr = null;
+  ponerDatos(map, 'waypoints', { type: 'FeatureCollection', features: [] }); ponerDatos(map, 'linea-wp', pie.lineaWp());
+  if (llegada && aPie) pie.vibrar('llegada');
   ponerDatos(map, 'ruta', { type: 'FeatureCollection', features: [] });
   ponerDatos(map, 'destino', { type: 'FeatureCollection', features: [] });
   $('maniobra').classList.add('oculto'); $('hud-eta').classList.add('oculto'); $('hud').classList.remove('navegando');
@@ -206,6 +238,8 @@ function terminarRuta(llegada = false) {
 function guiar() {
   const pr = progreso(ruta, pos || ruta.coords[0]);
   const paso = pr.paso, m = pr.hastaManiobra;
+  ultimoPr = pr;
+  if (aPie) pintarWaypoint(pr);
   $('mn-icono').innerHTML = iconoManiobra(paso); $('sg-icono').innerHTML = iconoManiobra(paso);
   $('mn-dist').textContent = formatoDistancia(m); $('sg-dist').textContent = formatoDistancia(m);
   $('mn-texto').textContent = paso.texto;
@@ -220,9 +254,10 @@ function guiar() {
   // Llegada
   if (pr.restante < 30 || (paso.maneuver.type === 'arrive' && m < 25)) return terminarRuta(true);
   // Desvío: tres posiciones seguidas lejos de la ruta → recalcular.
-  const margen = 45 + Math.min(precision || 10, 40);
+  const margen = aPie ? 25 + Math.min(precision || 10, 30) : 45 + Math.min(precision || 10, 40);
   desvios = pr.desvio > margen ? desvios + 1 : 0;
   if (desvios >= 3 && Date.now() - ultimoRecalculo > 10000) { recalcular(); return; }
+  if (aPie) return guiarAPie(pr);
   // Avisos de voz por umbrales (dependen de la velocidad).
   const k = pr.indicePaso, v = Math.max(vel, 8);
   const llega = paso.maneuver.type === 'arrive';
@@ -238,11 +273,50 @@ function guiar() {
   }
 }
 
+// A pie: avisos a distancias fijas (150 / 40 / 12 m) con voz y vibración según el lado del giro.
+function guiarAPie(pr) {
+  const paso = pr.paso, m = pr.hastaManiobra, k = pr.indicePaso;
+  const llega = paso.maneuver.type === 'arrive';
+  const lado = pie.lado(paso);
+  const anuncio = (dist) => voz.mensaje(llega ? 'llegaras' : 'maniobra', { distancia: hablarDistancia(dist), metros: dist, texto: paso.texto, paso });
+  let previo = k - 1; while (previo > 0 && ruta.pasos[previo].menor) previo--;
+  const tramo = paso.inicio - (ruta.pasos[previo]?.inicio ?? 0);
+  const U = pie.UMBRAL;
+  if (tramo > 300 && m <= U.lejos && m > 70 && !avisos.has(k + 'l')) {
+    avisos.add(k + 'l'); decir(anuncio(m));
+  } else if (m <= U.cerca && m > U.ahora && !avisos.has(k + 'c')) {
+    avisos.add(k + 'c'); avisos.add(k + 'l'); decir(anuncio(m));
+    if (lado && lado !== 'llegada') pie.vibrar(lado);
+  } else if (m <= U.ahora && !avisos.has(k + 'a') && !llega) {
+    avisos.add(k + 'a'); avisos.add(k + 'c'); avisos.add(k + 'l');
+    decir(voz.mensaje('ahora', { texto: paso.texto, paso }));
+    if (lado) pie.vibrar(lado, 2);
+  }
+}
+
+function ponerWaypoints() {
+  if (!aPie) { wps = []; return; }
+  wps = pie.waypoints(ruta);
+  ponerDatos(map, 'waypoints', pie.geojsonWaypoints(wps, -1));
+}
+let wpActivo = null;
+function pintarWaypoint(pr) {
+  if (!wps.length) ponerWaypoints();
+  const w = wps.find((x) => x.indice === pr.indicePaso) || wps[wps.length - 1];
+  if (!w) return;
+  const desde = pos || ruta.coords[0];
+  const az = pie.azimut(desde, w.coords);
+  $('mn-wp').innerHTML = `<b>${w.nombre}</b><span>/${wps.length}</span> <b>${az.grados}</b> <span>${az.cardinal}</span> <span>· ${Math.round(pie.distancia(desde, w.coords))} M DIRECTO</span>`;
+  if (wpActivo !== w.indice) { wpActivo = w.indice; ponerDatos(map, 'waypoints', pie.geojsonWaypoints(wps, w.indice)); }
+  ponerDatos(map, 'linea-wp', pie.lineaWp(pos, w));
+}
+
 async function recalcular() {
   ultimoRecalculo = Date.now(); desvios = 0;
+  if (aPie) pie.vibrar('desvio');
   try {
-    ruta = await calcularRuta(pos, destino.coords, rumboActual);
-    avisos = new Set();
+    ruta = await calcularRuta(pos, destino.coords, rumboActual, A.perfil);
+    avisos = new Set(); wpActivo = null; ponerWaypoints();
     ponerDatos(map, 'ruta', { type: 'Feature', geometry: { type: 'LineString', coordinates: ruta.coords } });
     pitido(1, 520); decir(voz.mensaje('recalculo'));
   } catch { /* se reintenta en el siguiente desvío */ }
@@ -367,6 +441,19 @@ $('b-norte').onclick = () => {
 pintarNorte();
 $('b-fin').onclick = () => terminarRuta(false);
 $('b-viajes').onclick = () => { abrirPanel('p-viajes'); pintarViajes(); };
+$('aj-vib-izq').onclick = () => pie.vibrar('izq', 2);
+$('aj-vib-dcha').onclick = () => pie.vibrar('dcha', 2);
+$('b-perfil').onclick = () => ponerPerfil(aPie ? 'coche' : 'pie');
+document.querySelectorAll('.sel-perfil').forEach((s) => (s.onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v && v !== A.perfil) ponerPerfil(v); }));
+$('b-vista').onclick = () => { A.vista3d = !A.vista3d; guardarAjustes(A); pie.ponerVista3d(map, aPie && A.vista3d); $('b-vista').textContent = A.vista3d ? '3D' : '2D'; recentrar(); };
+// Cono de visión con la brújula y la cámara 3D detrás de ti, aunque no te muevas.
+let ultimaVista = 0;
+setInterval(() => {
+  if (!aPie || !pos) return;
+  const r = pie.rumboVista(rumboActual, vel);
+  if (r != null) marcador.setRotation(r);
+  if (siguiendo && orientacion === 'rumbo' && Date.now() - ultimaVista > 900) { ultimaVista = Date.now(); seguir(); }
+}, 250);
 $('b-ajustes').onclick = () => { abrirPanel('p-ajustes'); pintarAjustes(); };
 
 function pintarRec() {
@@ -454,7 +541,7 @@ $('aj-simular').onclick = () => { cerrarPaneles(); simulador ? pararSimulador() 
 // ───────────────── Simulador (pruebas en casa)
 function simular(acelerar = 1) {
   if (!ruta) return aviso('Elige primero un destino');
-  let d = 0, t = Date.now(); const kmh = 70 + Math.random() * 40;
+  let d = 0, t = Date.now(); const kmh = aPie ? 5 + Math.random() : 70 + Math.random() * 40;
   aviso(`Simulando a ${Math.round(kmh)} km/h`);
   simulador = setInterval(() => {
     d += (kmh / 3.6) * acelerar; t += 1000 * acelerar;
@@ -476,6 +563,8 @@ setInterval(() => ($('st-hora').textContent = hora(new Date())), 1000);
 $('st-hora').textContent = hora(new Date());
 
 // ───────────────── Arranque
+ponerPerfil(aPie ? 'pie' : 'coche', false);
+
 (async () => {
   try {
     const r = await radares.cargar();

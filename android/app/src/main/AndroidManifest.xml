@@ -84,4 +84,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Avisos por vibración en el modo a pie -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>
