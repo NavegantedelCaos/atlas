@@ -34,7 +34,7 @@ export async function audio(texto, espera = 7000) {
     let detalle = '';
     try { detalle = JSON.stringify(await r.json()); } catch {}
     if (r.status === 401 || r.status === 403 || /quota|credits/i.test(detalle)) bloqueadaHasta = Date.now() + 30 * 60e3;
-    throw new Error(/quota|credits/i.test(detalle) ? 'Sin cupo de ElevenLabs este mes' : r.status === 401 ? 'Clave de ElevenLabs no válida' : 'ElevenLabs ' + r.status);
+    throw new Error(/quota|credits/i.test(detalle) ? 'Sin cupo de ElevenLabs este mes' : explicar(r.status, detalle, 'Text to Speech'));
   }
   const datos = await r.arrayBuffer();
   memoria.set(k, datos);
@@ -45,8 +45,7 @@ export async function audio(texto, espera = 7000) {
 // Voces de la cuenta («My voices»: las de la Voice Library hay que añadirlas antes allí).
 export async function listarVoces(clave = cfg.clave) {
   const r = await fetch(`${API}voices`, { headers: { 'xi-api-key': clave } });
-  if (r.status === 401) throw new Error('Clave de ElevenLabs no válida');
-  if (!r.ok) throw new Error('ElevenLabs ' + r.status);
+  if (!r.ok) { let d = ''; try { d = JSON.stringify(await r.json()); } catch {} throw new Error(explicar(r.status, d, 'Voices')); }
   const j = await r.json();
   return (j.voices || []).map((v) => ({ id: v.voice_id, nombre: v.name, detalle: [v.labels?.gender, v.labels?.accent, v.labels?.age, v.category].filter(Boolean).join(' · ') }));
 }
@@ -57,4 +56,17 @@ export async function cupo(clave = cfg.clave) {
   if (!r.ok) return null;
   const j = await r.json();
   return { usados: j.character_count, limite: j.character_limit };
+}
+
+// Traduce el error de ElevenLabs a algo que se pueda arreglar, con el motivo original al final.
+function explicar(status, detalle, permiso) {
+  const d = detalle || '';
+  let msg = `ElevenLabs ${status}`;
+  if (/unusual_activity|unusual activity/i.test(d)) msg = 'ElevenLabs ha bloqueado el uso gratis de la API en esta cuenta o red (actividad inusual). Prueba con datos móviles sin VPN o con un plan de pago';
+  else if (/missing_permissions|permission/i.test(d)) msg = `A la clave le falta el permiso «${permiso}». En ElevenLabs › API Keys, edita la clave y activa «Text to Speech» y «Voices: Read» (o desactiva «Restrict key»)`;
+  else if (/voice_not_found|voice.*not.*found/i.test(d)) msg = 'Esa voz no está en tu cuenta: en la Voice Library pulsa «Add to my voices»';
+  else if (/invalid_api_key|api key/i.test(d) || status === 401) msg = 'Clave de ElevenLabs no válida (cópiala entera, empieza por sk_)';
+  else if (/paid|subscription|plan|free/i.test(d)) msg = 'Esa voz o modelo no se puede usar con el plan gratis';
+  const crudo = d.replace(/[{}"\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+  return crudo ? `${msg}. (${crudo})` : msg;
 }

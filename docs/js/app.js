@@ -704,6 +704,7 @@ async function cargarVocesEleven() {
   const m = $('aj-eleven-msg'), sel = $('aj-eleven-voz');
   if (!A.claveEleven) { m.textContent = 'Pega primero la clave de ElevenLabs.'; return; }
   m.textContent = 'Cargando voces…';
+  // La voz elegida ya viene puesta: aunque la clave no pueda listar voces, puede hablar.
   try {
     const vs = await voz.eleven.listarVoces(A.claveEleven);
     sel.innerHTML = '<option value="">— elige una voz —</option>';
