@@ -642,7 +642,7 @@ async function pintarViajes() {
         await registro.borrar(v.id); pintarViajes(); sincronizar(); };
       li.appendChild(x);
     }
-    li.querySelector('span:last-child').textContent = `${v.resumen.km.toFixed(1).replace('.', ',')} km · ${v.resumen.minutos} min · media ${v.resumen.vmedia} km/h · ${v.radares.length} radares`;
+    li.querySelector('b + span').textContent = `${v.resumen.km.toFixed(1).replace('.', ',')} km · ${v.resumen.minutos} min · media ${v.resumen.vmedia} km/h · ${v.radares.length} radares`;
     ul.appendChild(li);
   }
 }
