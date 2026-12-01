@@ -6,7 +6,8 @@ import * as radares from './radares.js';
 import * as registro from './registro.js';
 import { ajustes, guardarAjustes } from './almacen.js';
 import * as voz from './voz.js';
-import { nativa, GeoNativo, Despierta } from './nativo.js';
+import { nativa, GeoNativo, Despierta, Enlace, HttpNativo } from './nativo.js';
+import { analizar, resolver } from './enlace.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
@@ -277,6 +278,24 @@ async function irDesdeEnlace(q) {
   const lista = await buscar(q, true);
   if (lista?.length) irA(lista[0]); else aviso('No encuentro el destino del enlace');
 }
+
+// Ubicación que llega de otra app (Compartir en Google Maps, geo:, enlace de Maps…): ruta hasta ella.
+async function abrirUbicacion(texto) {
+  if (!texto) return;
+  cerrarPaneles();
+  aviso('Ubicación recibida');
+  let a = analizar(texto);
+  if (!a.coords && a.corto) {
+    const largo = await resolver(a.corto, HttpNativo);
+    if (largo) { const b = analizar(largo); a = { ...a, coords: b.coords, busqueda: a.busqueda || b.busqueda, nombre: a.nombre || b.nombre }; }
+  }
+  if (a.coords) {
+    for (let i = 0; i < 30 && !pos; i++) await new Promise((ok) => setTimeout(ok, 500));
+    return irA({ nombre: a.nombre || 'Punto compartido', titulo: a.nombre, coords: a.coords });
+  }
+  if (a.busqueda || a.nombre) return irDesdeEnlace(a.busqueda || a.nombre);
+  aviso('No entiendo esa ubicación');
+}
 function pintarResultados(lista, ul = $('resultados')) {
   ul.innerHTML = '';
   for (const l of lista) {
@@ -427,6 +446,13 @@ $('st-hora').textContent = hora(new Date());
   arrancarGPS();
   if (!nativa && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (params.get('destino')) irDesdeEnlace(params.get('destino'));
+  // Compartido desde otra app: en Android con el plugin Enlace; en la web instalada, por share_target.
+  const compartido = [params.get('title'), params.get('text'), params.get('url')].filter(Boolean).join('\n');
+  if (compartido) abrirUbicacion(compartido);
+  if (Enlace) {
+    Enlace.addListener('enlace', (e) => abrirUbicacion(e.texto)).catch(() => {});
+    Enlace.pendiente().then((r) => r?.texto && abrirUbicacion(r.texto)).catch(() => {});
+  }
 })();
 
 window.atlas = { map, irA, simular, estado: () => ({ pos, vel, rumboActual, ruta, destino }) }; // para depurar
