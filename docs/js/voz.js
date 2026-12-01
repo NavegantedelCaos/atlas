@@ -95,6 +95,11 @@ export function decir(mensaje, urgente = false) {
   if (!hablando) siguiente();
 }
 
+// ¿Sigue hablando? (el asistente espera a que ATLAS termine antes de abrir el micrófono)
+export const ocupada = () => hablando || cola.length > 0;
+// Corta lo que esté diciendo (al pulsar el micrófono).
+export function callar() { cola = []; parar(); terminar(false); }
+
 function parar() {
   if (TTS) TTS.stop().catch(() => {});
   else if ('speechSynthesis' in window) speechSynthesis.cancel();

@@ -140,7 +140,7 @@ body.sigilo #radar { z-index: 7; }
   bottom: calc(var(--seguro-abajo) + 10px); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .panel .cab { display: flex; justify-content: space-between; align-items: center; letter-spacing: 0.35em; color: var(--fuerte); font-size: 12px; }
 .panel .cerrar { width: 40px; height: 40px; border: 1px solid var(--linea); }
-.panel input[type=search], .panel input[type=url], .panel select { width: 100%; background: #000; border: 1px solid var(--linea);
+.panel input[type=search], .panel input[type=url], .panel input[type=password], .panel select { width: 100%; background: #000; border: 1px solid var(--linea);
   color: var(--fuerte); font: inherit; font-size: 16px; padding: 14px 12px; outline: none; letter-spacing: 0.02em; }
 .panel input:focus { border-color: var(--acento); }
 .sub { font-size: 10px; letter-spacing: 0.3em; color: var(--tenue); margin-top: 8px; }
@@ -216,3 +216,15 @@ body.pie #hud-vel { font-size: 36px; padding-top: 5px; }
   .panel { left: auto; width: min(480px, 92vw); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Asistente de voz */
+#botones #b-voz { color: var(--acento); }
+#botones #b-voz.escuchando { background: color-mix(in srgb, var(--acento) 28%, var(--panel)); border-color: var(--acento); animation: latido 1s infinite; }
+#botones #b-voz.pensando { border-color: var(--aviso); color: var(--aviso); animation: latido 0.6s infinite; }
+.as-estado { flex: 1; text-align: right; padding-right: 10px; color: var(--acento); font-size: 10px; letter-spacing: 0.25em; }
+.as-oido { color: var(--tenue); font-size: 13px; min-height: 1em; }
+.as-resp { color: var(--fuerte); font-size: 15px; line-height: 1.35; }
+.as-oido:empty, .as-resp:empty { display: none; }
+.marca-sitio { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: #000; color: var(--acento);
+  border: 2px solid var(--acento); font: 600 14px 'IBM Plex Mono', monospace; }
+#p-asistente { bottom: auto; max-height: calc(100vh - var(--seguro-arriba) - var(--seguro-abajo) - 200px); } /* deja ver el mapa y las marcas */

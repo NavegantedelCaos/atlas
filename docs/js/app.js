@@ -10,6 +10,7 @@ import { nativa, GeoNativo, Despierta, Enlace, HttpNativo } from './nativo.js';
 import { analizar, resolver } from './enlace.js';
 import * as pie from './pie.js';
 import { mgrs, textoUtm, textoGrados } from './coords.js';
+import * as asistente from './asistente.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
@@ -662,6 +663,8 @@ addEventListener('online', () => sincronizar());
 
 // Ajustes
 function pintarAjustes() {
+  $('aj-gemini').value = A.claveGemini || '';
+  document.querySelectorAll('#aj-combustible button').forEach((b) => b.classList.toggle('activo', b.dataset.v === (A.combustible || 'gasoleoA')));
   $('aj-pc').value = A.pc; $('aj-voz').checked = A.voz; $('aj-radares').checked = A.radares; $('aj-auto').checked = A.autoRegistro;
   document.querySelectorAll('#aj-modo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modo));
   document.querySelectorAll('#aj-estilo-voz button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.estiloVoz));
@@ -745,5 +748,16 @@ ponerPerfil(aPie ? 'pie' : 'coche', false);
     Enlace.pendiente().then((r) => r?.texto && abrirUbicacion(r.texto)).catch(() => {});
   }
 })();
+
+// ───────────────── Asistente de voz (ver asistente.js)
+asistente.iniciar({ map, A, guardarAjustes, pos: () => pos, ruta: () => ruta, destino: () => destino, aPie: () => aPie,
+  irA, terminarRuta, aviso, abrirPanel, cerrarPaneles });
+$('as-cerrar').onclick = () => { asistente.cerrar(); cerrarPaneles(); };
+$('aj-gemini').onchange = (e) => { A.claveGemini = e.target.value.trim(); A.modeloGemini = ''; guardarAjustes(A); };
+$('aj-combustible').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.combustible = v; guardarAjustes(A); pintarAjustes(); };
+$('aj-probar-ia').onclick = async () => {
+  const m = $('aj-ia-msg'); m.textContent = 'Probando…';
+  try { m.textContent = 'Gemini responde: ' + await asistente.probarClave(); } catch (e) { m.textContent = e.message; }
+};
 
 window.atlas = { map, irA, simular, estado: () => ({ pos, vel, rumboActual, ruta, destino }) }; // para depurar

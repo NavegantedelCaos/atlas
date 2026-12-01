@@ -52,6 +52,9 @@
     <svg viewBox="0 0 24 24"><g id="aguja"><path d="M12 2.5 15.5 12h-7Z" class="n"/><path d="M12 21.5 8.5 12h7Z"/></g></svg>
     <span id="norte-modo">RUMBO</span>
   </button>
+  <button id="b-voz" title="Hablar con ATLAS: «búscame una gasolinera»" aria-label="Asistente de voz">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+  </button>
   <button id="b-destino" title="Destino" aria-label="Destino">
     <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
   </button>
@@ -123,6 +126,16 @@
   <ul id="recientes" class="lista"></ul>
 </section>
 
+<!-- Panel: asistente de voz -->
+<section id="p-asistente" class="panel oculto">
+  <div class="cab"><span>ATLAS · VOZ</span><span id="as-estado" class="as-estado"></span><button class="cerrar" id="as-cerrar">✕</button></div>
+  <p id="as-oido" class="as-oido"></p>
+  <p id="as-resp" class="as-resp"></p>
+  <ul id="as-lista" class="lista"></ul>
+  <div class="fila"><button id="as-hablar">HABLAR</button></div>
+  <p class="nota">Ejemplos: «gasolinera», «gasolinera de 95 cerca», «un hotel barato en la ruta», «restaurante», «farmacia», «llévame a Valencia», «la primera», «la más barata», «la más cerca», «cancela la ruta». <span id="as-nota"></span></p>
+</section>
+
 <!-- Panel: base -->
 <section id="p-base" class="panel oculto">
   <div class="cab"><span>BASES</span><button class="cerrar" data-cerrar>✕</button></div>
@@ -168,6 +181,16 @@
     <select id="aj-nombre-voz"></select>
   </label>
   <div class="fila"><button id="aj-probar-voz">PROBAR VOZ</button></div>
+  <div class="sub">ASISTENTE DE VOZ</div>
+  <label class="campo">CLAVE DE GEMINI (GRATIS, OPCIONAL)
+    <input id="aj-gemini" type="password" placeholder="Pega aquí la clave de aistudio.google.com" autocomplete="off" spellcheck="false">
+  </label>
+  <div class="fila"><button id="aj-probar-ia">PROBAR CLAVE</button></div>
+  <p id="aj-ia-msg" class="nota">Sin clave entiende las órdenes básicas (gasolinera, hotel, restaurante, llévame a…). Con clave puedes hablarle libre. La clave se guarda solo en este móvil.</p>
+  <div class="sub">COMBUSTIBLE (PRECIOS)</div>
+  <div class="segmentos" id="aj-combustible">
+    <button data-v="gasoleoA">DIÉSEL</button><button data-v="g95">95</button><button data-v="g98">98</button><button data-v="glp">GLP</button>
+  </div>
   <label class="interruptor"><input type="checkbox" id="aj-radares"><span>Avisos de radar</span></label>
   <label class="interruptor"><input type="checkbox" id="aj-auto"><span>Registrar recorridos solo</span></label>
   <div class="sub">DESPLAZAMIENTO</div>
