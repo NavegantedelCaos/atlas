@@ -143,6 +143,32 @@ Campos:
 - "respuesta": para "responder", la respuesta hablada, breve (máximo 2 frases), en español de España, sin emojis ni símbolos. Nunca digas "continúe recto".
 El usuario siempre quiere lo más cercano y lo más barato. Si pide algo de comer barato, usa categoria "restaurante".`;
 
+// Pregunta a Google qué modelos «flash» tiene esta clave (los nombres cambian con el tiempo).
+let modelosClave = null;
+async function modelosDisponibles(clave) {
+  if (modelosClave?.clave === clave) return modelosClave.lista;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': clave } });
+    if (!r.ok) {
+      let motivo = ''; try { const e = (await r.json()).error || {}; motivo = [e.status, e.message].filter(Boolean).join(': '); } catch {}
+      if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error('Clave de Gemini rechazada: ' + (motivo || r.status));
+      return [];
+    }
+    const nombres = ((await r.json()).models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map((m) => m.name.replace(/^models\//, ''))
+      .filter((n) => /flash/.test(n) && !/image|tts|audio|live|vision|embedding|thinking|exp/.test(n));
+    // Primero el alias «latest», luego las versiones estables más nuevas (las «lite» y «preview» al final).
+    const peso = (n) => (/latest/.test(n) ? 0 : 10) + (/lite/.test(n) ? 3 : 0) + (/preview/.test(n) ? 2 : 0) - parseFloat((n.match(/(\d+(\.\d+)?)/) || [0, 0])[1]);
+    const lista = nombres.sort((a, b) => peso(a) - peso(b)).slice(0, 4);
+    modelosClave = { clave, lista };
+    return lista;
+  } catch (e) {
+    if (/Clave/.test(e.message)) throw e;
+    return [];
+  }
+}
+
 async function gemini(texto, contexto) {
   const clave = (X.A.claveGemini || '').trim();
   if (!clave) return null;
@@ -153,7 +179,8 @@ async function gemini(texto, contexto) {
     generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 2048 },
   };
   let ultimo;
-  for (const m of [X.A.modeloGemini, ...MODELOS].filter(Boolean)) {
+  const lista = [X.A.modeloGemini, ...(await modelosDisponibles(clave)), ...MODELOS].filter((m, i, l) => m && l.indexOf(m) === i);
+  for (const m of lista) {
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: JSON.stringify(cuerpo),
@@ -177,7 +204,7 @@ async function gemini(texto, contexto) {
       return obj;
     } catch (e) {
       if (/cupo|Clave/.test(e.message)) throw e;
-      ultimo = e;
+      ultimo = e instanceof TypeError ? new Error('Sin conexión con Gemini') : e instanceof SyntaxError ? new Error(`Gemini (${m}) respondió algo que no entiendo`) : e;
     }
   }
   throw ultimo || new Error('Gemini no responde');
@@ -186,7 +213,7 @@ async function gemini(texto, contexto) {
 // Prueba de la clave desde Ajustes.
 export async function probarClave() {
   const r = await gemini('Di solo: comunicaciones operativas', { prueba: true });
-  return r?.respuesta || 'Conectado';
+  return `${r?.respuesta || 'conectado'} (modelo ${X.A.modeloGemini || '?'})`;
 }
 
 // ───────────────── Actuar
