@@ -5,10 +5,11 @@
 // de la voz del móvil; lo que no se pueda decir con ellas (p. ej. nombres de calles) se omite.
 
 import { CLIPS } from './voz-clips.mjs';
+import { VozNativa } from './nativo.js';
 
 let ctx = null;
 // En la app Android (WebView) no hay speechSynthesis: se usa la voz del sistema con un plugin nativo.
-const TTS = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.registerPlugin('TextToSpeech') : null;
+const TTS = VozNativa;
 const hayVozSistema = () => !!TTS || 'speechSynthesis' in window;
 let turno = 0;
 let voces = [];
