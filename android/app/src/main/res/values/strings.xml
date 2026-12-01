@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ATLAS</string>
+    <string name="title_activity_main">ATLAS</string>
+    <string name="package_name">es.navegantedelcaos.atlas</string>
+    <string name="custom_url_scheme">es.navegantedelcaos.atlas</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Navegación en marcha</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_tracking</string>
+    <string name="capacitor_background_geolocation_notification_color">#2EE07A</string>
+</resources>

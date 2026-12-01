@@ -16,7 +16,14 @@ Navegación para el coche con estética táctica: mapa negro, modo nocturno rojo
 
 Límites: sin tráfico en tiempo real; sin radares móviles (no hay fuente abierta); el servidor público de OSRM es de demostración, sin garantías de disponibilidad.
 
-## Puesta en marcha en el móvil (Android)
+## App Android (recomendada)
+La misma app empaquetada con Capacitor (`android/`): sigue recibiendo el GPS y hablando con la pantalla apagada o en otra app (notificación fija «ATLAS en marcha»), mantiene la pantalla encendida y funciona sin el navegador.
+- Cada cambio en `main` compila el APK con GitHub Actions y lo publica en **Releases** (`ATLAS.apk`).
+- Instalar: abre https://github.com/NavegantedelCaos/atlas/releases/latest en el móvil, descarga `ATLAS.apk`, permite «instalar apps desconocidas» a Chrome y ábrelo. Las versiones nuevas se instalan encima.
+- Firma: con los secretos `ATLAS_KEYSTORE_B64`, `ATLAS_KEYSTORE_PASSWORD`, `ATLAS_KEY_ALIAS` y `ATLAS_KEY_PASSWORD` se usa una clave privada; sin ellos, la clave pública `android/atlas-publica.jks` (vale para uso personal). Cambiar de clave obliga a desinstalar una vez.
+- Desarrollo: `npm ci && npx cap sync android` y abrir `android/` en Android Studio.
+
+## Puesta en marcha en el móvil (web, Android)
 1. Abre la dirección en Chrome → menú ⋮ → **Instalar aplicación**. Acepta la ubicación.
 2. **Abrir sola al conectar el coche:** en Samsung, *Modos y rutinas* → nueva rutina → *Si:* dispositivo Bluetooth del coche conectado → *Entonces:* abrir app → ATLAS. En otros Android, lo mismo con Tasker o «Rutinas» de Google.
 3. **Ajustes → Dirección del PC:** la dirección HTTPS de Tailscale del PC (ver abajo). Los viajes se guardan en el móvil y se envían solos cuando lo encuentra.

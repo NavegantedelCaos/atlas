@@ -7,6 +7,10 @@
 import { CLIPS } from './voz-clips.mjs';
 
 let ctx = null;
+// En la app Android (WebView) no hay speechSynthesis: se usa la voz del sistema con un plugin nativo.
+const TTS = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.registerPlugin('TextToSpeech') : null;
+const hayVozSistema = () => !!TTS || 'speechSynthesis' in window;
+let turno = 0;
 let voces = [];
 let cola = [];
 let hablando = false;
@@ -84,14 +88,15 @@ export function decir(mensaje, urgente = false) {
   if (!opciones.activa || !mensaje) return;
   const m = typeof mensaje === 'string' ? { texto: mensaje } : mensaje;
   const grabado = usarGrabadas() && m.clips?.length;
-  if (!grabado && !('speechSynthesis' in window)) return;
+  if (!grabado && !hayVozSistema()) return;
   if (urgente) { cola = []; parar(); terminar(false); }
   cola.push(grabado ? { clips: m.clips } : { texto: m.texto });
   if (!hablando) siguiente();
 }
 
 function parar() {
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (TTS) TTS.stop().catch(() => {});
+  else if ('speechSynthesis' in window) speechSynthesis.cancel();
   for (const f of sonando) { try { f.stop(); } catch {} }
   sonando = [];
 }
@@ -103,19 +108,25 @@ function siguiente() {
   if (item.clips) return reproducir(item.clips);
   const texto = item.texto;
   const radio = opciones.estilo === 'radio';
+  const mio = ++turno, fin = () => { if (mio === turno) terminar(true); };
+  guardia = setTimeout(fin, 2500 + texto.length * 110);
+  if (TTS) {
+    const hablar = () => TTS.speak({ text: texto, lang: 'es-ES', rate: radio ? 0.95 : 1, pitch: radio ? 0.75 : 1, volume: 1, category: 'playback' }).then(fin, fin);
+    if (radio) { abrirCanal(); setTimeout(hablar, 170); } else hablar();
+    return;
+  }
   const u = new SpeechSynthesisUtterance(texto);
   u.lang = 'es-ES';
   const v = elegirVoz(); if (v) u.voice = v;
   u.rate = radio ? 1.12 : 1.05;
   u.pitch = radio ? 0.72 : 1;
-  u.onend = u.onerror = () => terminar(true);
-  // Si el sistema no avisa del final, la cola no se queda atascada.
-  guardia = setTimeout(() => terminar(true), 2500 + texto.length * 110);
+  u.onend = u.onerror = fin; // y si el sistema no avisa del final, la guardia evita que la cola se atasque
   if (radio) { abrirCanal(); setTimeout(() => speechSynthesis.speak(u), 170); }
   else speechSynthesis.speak(u);
 }
 
 function terminar(seguir) {
+  turno++;
   clearTimeout(guardia); guardia = null;
   if (!hablando) return;
   hablando = false;
@@ -154,9 +165,10 @@ async function buffer(id) {
 }
 
 async function reproducir(ids) {
-  const c = audio();
+  const c = audio(), mio = ++turno;
   try {
     const bs = await Promise.all(ids.filter((i) => disponibles.has(i)).map(buffer));
+    if (mio !== turno) return; // se canceló mientras cargaba
     if (!c || !bs.length) return terminar(true);
     abrirCanal();
     let t = c.currentTime + 0.17;
@@ -165,7 +177,7 @@ async function reproducir(ids) {
       sonando.push(f); t += b.duration + 0.18;
     }
     guardia = setTimeout(() => { sonando = []; terminar(true); }, (t - c.currentTime) * 1000);
-  } catch { terminar(true); }
+  } catch { if (mio === turno) terminar(true); }
 }
 
 const DISTANCIAS = [[2000, 'd2000'], [1000, 'd1000'], [500, 'd500'], [300, 'd300'], [200, 'd200'], [100, 'd100'], [50, 'd50']];

@@ -1,0 +1,11 @@
+{
+  "appId": "es.navegantedelcaos.atlas",
+  "appName": "ATLAS",
+  "webDir": "docs",
+  "backgroundColor": "#000000",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#000000",
+    "useLegacyBridge": true
+  }
+}

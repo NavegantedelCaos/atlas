@@ -10,6 +10,10 @@ import * as voz from './voz.js';
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
 const params = new URLSearchParams(location.search);
+// App Android (Capacitor): GPS con servicio en primer plano y pantalla encendida nativa.
+const nativa = !!window.Capacitor?.isNativePlatform?.();
+const plugin = (n) => (nativa ? window.Capacitor.registerPlugin(n) : null);
+const GeoNativo = plugin('BackgroundGeolocation'), Despierta = plugin('KeepAwake');
 // La dirección del PC puede venir en el enlace (?pc=…) para configurarlo en un toque.
 if (params.get('pc')) { A.pc = params.get('pc'); guardarAjustes(A); }
 
@@ -58,21 +62,35 @@ const hablarDistancia = (m) => m >= 950 ? `${(Math.round(m / 100) / 10).toString
 // ───────────────── Pantalla encendida
 let bloqueo = null;
 async function mantenerEncendida() {
+  if (Despierta) { try { await Despierta.keepAwake(); } catch {} return; }
   try { if ('wakeLock' in navigator && !bloqueo) { bloqueo = await navigator.wakeLock.request('screen'); bloqueo.onrelease = () => (bloqueo = null); } } catch {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { mantenerEncendida(); sincronizar(); } });
 document.addEventListener('pointerdown', () => { mantenerEncendida(); voz.audio(); }, { once: false, passive: true });
 
 // ───────────────── GPS
+function gpsError(denegado) {
+  $('st-gps').textContent = denegado ? 'GPS DENEGADO' : 'SIN GPS';
+  $('st-gps').className = 'st apagado';
+}
 function arrancarGPS() {
+  if (GeoNativo) {
+    // Sigue recibiendo posiciones con la pantalla apagada o en otra app (notificación fija de Android).
+    GeoNativo.addWatcher({
+      backgroundTitle: 'ATLAS en marcha', backgroundMessage: 'Navegación y registro del recorrido activos',
+      requestPermissions: true, stale: false, distanceFilter: 0,
+    }, (l, e) => {
+      if (e) return gpsError(e.code === 'NOT_AUTHORIZED');
+      if (!l || simulador) return;
+      nuevaPosicion([l.longitude, l.latitude], l.speed, l.bearing, l.accuracy ?? 10, l.time || Date.now());
+    }).catch(() => gpsError(false));
+    return;
+  }
   if (!('geolocation' in navigator)) return aviso('Este navegador no tiene GPS');
   navigator.geolocation.watchPosition((p) => {
     if (simulador) return;
     nuevaPosicion([p.coords.longitude, p.coords.latitude], p.coords.speed, p.coords.heading, p.coords.accuracy, p.timestamp);
-  }, (e) => {
-    $('st-gps').textContent = e.code === 1 ? 'GPS DENEGADO' : 'SIN GPS';
-    $('st-gps').className = 'st apagado';
-  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  }, (e) => gpsError(e.code === 1), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }
 
 async function nuevaPosicion(p, velocidad, rumboGps, acc, t) {
@@ -399,7 +417,7 @@ $('st-hora').textContent = hora(new Date());
   await registro.recuperar(); pintarRec();
   sincronizar();
   arrancarGPS();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!nativa && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (params.get('destino')) irDesdeEnlace(params.get('destino'));
 })();
 
