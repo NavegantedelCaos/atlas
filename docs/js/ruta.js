@@ -29,6 +29,23 @@ export async function calcularRuta(desde, hasta, rumboActual = null) {
   throw ultimo;
 }
 
+// Número de salida en una rotonda cuando OSRM no lo da (rotondas pequeñas: «roundabout turn»).
+// En esas, la rotonda entera es un solo cruce: se cuentan los brazos por los que se puede salir,
+// girando por la derecha (sentido antihorario) desde el brazo por el que entras hasta el de salida.
+export function salidaRotonda(s) {
+  const x = s.intersections?.[0];
+  if (x?.bearings?.length > 2 && x.in != null && x.out != null) {
+    const entrada = x.bearings[x.in];
+    const giro = (b) => ((entrada - b) % 360 + 360) % 360; // 0…360 hacia la derecha
+    const objetivo = giro(x.bearings[x.out]);
+    const n = x.bearings.filter((b, i) => i !== x.in && (x.entry?.[i] ?? true) && giro(b) > 0 && giro(b) <= objetivo).length;
+    if (n >= 1) return n;
+  }
+  // Sin datos del cruce: rotonda de cuatro brazos.
+  const mod = s.maneuver.modifier || 'straight';
+  return /uturn/.test(mod) ? 4 : /sharp left/.test(mod) ? 4 : /left/.test(mod) ? 3 : /right/.test(mod) ? 1 : 2;
+}
+
 function prepararRuta(ruta) {
   const coords = ruta.geometry.coordinates;
   const acum = [0];
@@ -37,6 +54,7 @@ function prepararRuta(ruta) {
   let inicio = 0;
   const lista = pasos.map((s) => {
     const m = s.maneuver;
+    if (/^(roundabout|rotary|roundabout turn)$/.test(m.type) && !m.exit) m.exit = salidaRotonda(s);
     // Lo que no es una maniobra real no se muestra ni se anuncia: cambios de nombre, «sigue recto»
     // y la salida de una rotonda (la salida ya se dijo al entrar: «Rotonda. Segunda salida»).
     const recto = [undefined, 'straight'].includes(m.modifier);
