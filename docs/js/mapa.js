@@ -9,10 +9,11 @@ export const PALETAS = {
     ruta: '#2ee07a', rutaBorde: '#04170b', radar: '#ffb000', yo: '#e9fff1',
   },
   nocturno: {
-    // Muy oscuro: solo la ruta, los textos y los avisos destacan (no tiñe la pantalla de rojo).
-    fondo: '#000000', agua: '#020001', verde: '#010000', urbano: '#010000', edificio: '#050100', edificioBorde: '#120301',
-    viaMenor: '#0b0201', viaSecundaria: '#110302', viaPrincipal: '#180403', autovia: '#220604',
-    borde: '#000000', limite: '#120301', texto: '#4e140b', textoFuerte: '#7a2012', halo: '#000000',
+    // Fondo negro; calles en rojo medio-oscuro escalonado y edificios casi negros con borde marcado:
+    // se lee el mapa sin teñir la pantalla de rojo. La ruta, en rojo vivo, sigue siendo lo que más destaca.
+    fondo: '#000000', agua: '#030001', verde: '#010000', urbano: '#010000', edificio: '#050100', edificioBorde: '#2a0603',
+    viaMenor: '#180402', viaSecundaria: '#220603', viaPrincipal: '#2e0804', autovia: '#3c0b05',
+    borde: '#000000', limite: '#200503', texto: '#6e1d0f', textoFuerte: '#9c2a16', halo: '#000000',
     ruta: '#d8341a', rutaBorde: '#1a0300', radar: '#ff7a1a', yo: '#ff6a4a',
   },
 };
