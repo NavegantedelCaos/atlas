@@ -11,12 +11,17 @@ import { analizar, resolver } from './enlace.js';
 import * as pie from './pie.js';
 import * as actualizacion from './actualizar.js';
 import { mgrs, textoUtm, textoGrados } from './coords.js';
+import * as capas from './capas.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
 const params = new URLSearchParams(location.search);
 // La dirección del PC puede venir en el enlace (?pc=…) para configurarlo en un toque.
 if (params.get('pc')) { A.pc = params.get('pc'); guardarAjustes(A); }
+// Abierta desde el propio servidor del PC (vista previa de ONIX o navegador del PC): las capas se piden ahí mismo.
+const servidaPorPC = !nativa && /^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname);
+const pcCapas = () => A.pc || (servidaPorPC ? location.origin : '');
+const vistaOnix = params.get('onix') === '1';
 
 // ───────────────── Estado
 let pos = null, precision = null, vel = 0, rumboActual = null, ultimoFix = null;
@@ -30,7 +35,7 @@ const map = new maplibregl.Map({
   container: 'mapa', style: estilo('tactico'), center: [-3.7038, 40.4168], zoom: 5.4,
   attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false, fadeDuration: 0,
 });
-map.on('style.load', () => { capasPropias(map, modoActual || 'tactico'); pie.capas(map, modoActual || 'tactico'); });
+map.on('style.load', () => { capasPropias(map, modoActual || 'tactico'); pie.capas(map, modoActual || 'tactico'); capas.aplicar(map, modoActual || 'tactico'); });
 // Orientación: «rumbo» (el mapa gira con el coche), «norte» (norte arriba) o «libre» (girado a mano con dos dedos).
 let orientacion = A.orientacion === 'norte' ? 'norte' : 'rumbo', ultimoToque = 0;
 // Arrastrar el mapa deja de seguirte (para mirar otra cosa); a los 20 s sin tocar vuelve solo si vas en marcha.
@@ -549,6 +554,7 @@ let sincronizando = false;
 async function sincronizar(manual = false) {
   if (sincronizando) return; sincronizando = true;
   try {
+    actualizarCapas(manual);
     const r = await registro.sincronizar(A.pc);
     $('st-cortex').textContent = r.pendientes ? `CORTEX ${r.pendientes}↑` : A.pc ? 'CORTEX ✓' : 'CORTEX —';
     $('st-cortex').className = 'st ' + (!r.pendientes && A.pc && !r.error ? 'ok' : '');
@@ -558,6 +564,37 @@ async function sincronizar(manual = false) {
 }
 setInterval(sincronizar, 60000);
 addEventListener('online', () => sincronizar());
+
+// ───────────────── Capas de Cortex (se configuran en ONIX)
+let ultimasCapas = 0;
+async function actualizarCapas(forzar = false) {
+  const pc = pcCapas();
+  if (!pc || (!forzar && Date.now() - ultimasCapas < 10 * 60000)) return;
+  ultimasCapas = Date.now();
+  try {
+    if (await capas.actualizar(pc)) { capas.aplicar(map, modoActual || 'tactico'); if (forzar && !vistaOnix) aviso('Capas de Cortex actualizadas'); }
+    if (vistaOnix) encuadrarCapas();
+  } catch (e) { if (forzar) aviso('Capas: ' + e.message); }
+  $('aj-capas-info').textContent = capas.resumen();
+}
+function encuadrarCapas() {
+  const b = capas.limites();
+  if (b) { siguiendo = false; map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 60, maxZoom: 14, duration: 0 }); }
+}
+// Tocar un punto de una capa de Cortex: su nombre y la opción de ir.
+map.on('click', (e) => {
+  const tocables = capas.capasTocables().filter((id) => map.getLayer(id));
+  if (!tocables.length) return;
+  const f = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: tocables })[0];
+  if (!f) return;
+  const coords = f.geometry.coordinates.slice(0, 2), nombre = f.properties.nombre || f.properties.name || 'Punto de Cortex';
+  const div = document.createElement('div'); div.className = 'pop-capa';
+  div.innerHTML = '<b></b><small></small><button>IR</button>';
+  div.querySelector('b').textContent = nombre;
+  div.querySelector('small').textContent = f.properties.nota || '';
+  const pop = new maplibregl.Popup({ closeButton: true, offset: 12 }).setLngLat(coords).setDOMContent(div).addTo(map);
+  div.querySelector('button').onclick = () => { pop.remove(); irA({ nombre, titulo: nombre, coords, fijo: true }); };
+});
 
 // Ajustes
 function pintarAjustes() {
@@ -570,6 +607,7 @@ function pintarAjustes() {
   for (const n of nombres) { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); }
   sel.value = nombres.includes(A.nombreVoz) ? A.nombreVoz : '';
   document.querySelectorAll('#aj-brillo button').forEach((b) => b.classList.toggle('activo', +b.dataset.v === (A.brillo || 1)));
+  $('aj-capas-info').textContent = capas.resumen();
   $('aj-radares-info').textContent = `${radares.lista.length.toLocaleString('es-ES')} radares fijos · actualizados ${radares.fecha ? new Date(radares.fecha).toLocaleDateString('es-ES') : '—'}`;
 }
 $('aj-pc').onchange = (e) => { A.pc = e.target.value.trim(); guardarAjustes(A); };
@@ -589,6 +627,7 @@ $('aj-probar').onclick = async () => {
     sincronizar(true);
   } catch { m.textContent = 'No llega al PC. ¿Está encendido, con el servidor de ATLAS y Tailscale activos?'; }
 };
+$('aj-capas').onclick = () => { $('aj-capas-info').textContent = 'Pidiendo capas al PC…'; actualizarCapas(true); };
 $('aj-actualizar').onclick = async () => {
   $('aj-radares-info').textContent = 'Descargando radares…';
   try { await radares.actualizarSiToca(true); ponerDatos(map, 'radares', radares.geojson()); pintarAjustes(); aviso('Radares actualizados'); }
@@ -662,6 +701,8 @@ ponerPerfil(aPie ? 'pie' : 'coche', false);
     radares.actualizarSiToca().then((x) => x && ponerDatos(map, 'radares', radares.geojson())).catch(() => {});
     console.log('ATLAS · radares', r.total);
   } catch (e) { console.warn('Radares no disponibles', e); }
+  if (await capas.cargarGuardadas()) { const poner = () => capas.aplicar(map, modoActual || 'tactico'); map.isStyleLoaded() ? poner() : map.once('load', poner); }
+  if (vistaOnix || (!A.pc && servidaPorPC)) map.isStyleLoaded() ? actualizarCapas(true) : map.once('load', () => actualizarCapas(true));
   mantenerEncendida(); // al abrirse sola (rutina del Bluetooth) nadie toca la pantalla
   await registro.recuperar(); pintarRec();
   sincronizar();

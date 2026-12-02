@@ -199,3 +199,12 @@ body.pie #hud-vel { font-size: 36px; padding-top: 5px; }
   .panel { left: auto; width: min(480px, 92vw); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Punto de una capa de Cortex (se configuran en ONIX) */
+.maplibregl-popup-content { background: var(--panel); border: 1px solid var(--linea); border-radius: 0; color: var(--texto); font-family: var(--mono); padding: 10px 26px 10px 12px; }
+.maplibregl-popup-tip { border-top-color: var(--linea) !important; border-bottom-color: var(--linea) !important; }
+.maplibregl-popup-close-button { color: var(--tenue); font-size: 16px; }
+.pop-capa { display: grid; gap: 4px; min-width: 150px; }
+.pop-capa b { color: var(--fuerte); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.pop-capa small { color: var(--tenue); font-size: 10px; word-break: break-all; }
+.pop-capa button { margin-top: 4px; padding: 8px; border: 1px solid var(--acento); color: var(--acento); font-size: 11px; letter-spacing: 0.2em; }
