@@ -183,6 +183,11 @@
   </label>
   <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
   <p id="aj-pc-msg" class="nota"></p>
+  <label class="campo">USUARIO (QUIÉN CONDUCE)
+    <input id="aj-usuario" type="text" list="aj-usuarios" placeholder="Tu código, por ejemplo CRV003" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  </label>
+  <datalist id="aj-usuarios"></datalist>
+  <p id="aj-usuario-msg" class="nota">Cada recorrido se guarda con este usuario, en Cortex › Recorridos › usuario › año › mes.</p>
   <div class="sub">ATLAS 01 · VOZ DE NAVEGACIÓN</div>
   <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz de navegación (ATLAS 01)</span></label>
   <div class="sub">ESTILO DE VOZ</div>
@@ -239,6 +244,10 @@
   <div class="segmentos" id="aj-brillo">
     <button data-v="1">100</button><button data-v="0.7">70</button><button data-v="0.45">45</button>
   </div>
+  <div class="sub">CAPAS DE CORTEX</div>
+  <p id="aj-capas-info" class="nota"></p>
+  <p class="nota">Se eligen en ONIX, pestaña ATLAS. El móvil las recoge del PC al sincronizar (cada 10 min) o con este botón.</p>
+  <div class="fila"><button id="aj-capas">ACTUALIZAR CAPAS</button></div>
   <div class="sub">RADARES</div>
   <p id="aj-radares-info" class="nota"></p>
   <div class="fila"><button id="aj-actualizar">ACTUALIZAR AHORA</button></div>

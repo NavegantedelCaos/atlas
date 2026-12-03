@@ -3,8 +3,11 @@ import { distancia } from './geo.js';
 import { guardarViaje, leerViajes, borrarViaje } from './almacen.js';
 
 const ARRANQUE_KMH = 15, ARRANQUE_S = 8, PARADA_MIN = 4;
-let actual = null, rapidoDesde = null, ultimoMovimiento = null, sinGuardar = 0;
+let actual = null, rapidoDesde = null, ultimoMovimiento = null, sinGuardar = 0, usuario = '';
 export const estado = () => actual;
+// Código de quien conduce (Ajustes → USUARIO, p. ej. CRV003). Cada recorrido sale con el suyo.
+export const codigoUsuario = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
+export function ponerUsuario(u) { usuario = codigoUsuario(u); if (actual && !actual.usuario) actual.usuario = usuario; }
 
 export async function recuperar() {
   // Si la app se cerró en mitad de un viaje, lo cierra con el último punto.
@@ -38,7 +41,7 @@ export async function punto(pos, velocidadMs, t, auto) {
 export function empezar(t = Date.now(), destino = null) {
   if (actual) { if (destino) actual.destino = destino; return; }
   actual = { id: 'atlas-' + new Date(t).toISOString().replace(/[-:T]/g, '').slice(0, 14), estado: 'abierto',
-    inicio: t, puntos: [], radares: [], destino };
+    inicio: t, puntos: [], radares: [], destino, usuario };
   ultimoMovimiento = t; rapidoDesde = null;
   guardarViaje(actual);
 }
@@ -93,12 +96,15 @@ export async function sincronizar(pc) {
   const viajes = await leerViajes();
   const pendientes = viajes.filter((v) => v.estado === 'pendiente');
   if (!pc) return { enviados: 0, pendientes: pendientes.length, error: 'sin PC configurado' };
+  // Sin usuario no se envía nada: se quedan en el móvil hasta saber de quién son.
+  if (pendientes.some((v) => !v.usuario) && !usuario) return { enviados: 0, pendientes: pendientes.length, error: 'sin usuario' };
   let enviados = 0, error = null;
   for (const v of pendientes) {
     try {
+      if (!v.usuario) { v.usuario = usuario; await guardarViaje(v); } // grabados antes de poner el usuario
       const r = await fetch(pc.replace(/\/$/, '') + '/api/recorridos', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
-      if (!r.ok) throw new Error('El PC respondió ' + r.status);
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'El PC respondió ' + r.status);
       const j = await r.json();
       v.estado = 'enviado'; v.nota = j.nota; v.enviado = Date.now();
       await guardarViaje(v); enviados++;
