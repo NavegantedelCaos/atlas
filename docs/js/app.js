@@ -14,6 +14,9 @@ import { mgrs, textoUtm, textoGrados } from './coords.js';
 import * as asistente from './asistente.js';
 import * as capas from './capas/indice.js';
 import './capas/meteo.js'; // registra lluvia, viento y avisos AEMET
+import './capas/situacion.js'; // incendios y terremotos
+import './capas/trafico.js'; // incidencias y cámaras de la DGT
+import './capas/fondo.js'; // fondos de satélite
 import { avisosEn } from './capas/meteo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -859,6 +862,7 @@ capas.iniciar({ map, A, guardarAjustes, aviso, abrirPanel, modo: () => modoActua
 function pintarAlertas() {
   $('aj-alertas').checked = A.alertasMeteo !== false;
   $('aj-alertas-amarillas').checked = A.alertasAmarillas !== false;
+  $('aj-firms').value = A.claveFirms || '';
   const sel = $('aj-voz-alertas');
   if (A.vozAlertas && ![...sel.options].some((o) => o.value === A.vozAlertas)) {
     const o = document.createElement('option'); o.value = A.vozAlertas; o.textContent = A.nombreVozAlertas || A.vozAlertas; sel.appendChild(o);
@@ -866,6 +870,7 @@ function pintarAlertas() {
   sel.value = A.vozAlertas || '';
 }
 $('aj-alertas').onchange = (e) => { A.alertasMeteo = e.target.checked; guardarAjustes(A); voz.configurar({ alertas: A.alertasMeteo }); };
+$('aj-firms').onchange = (e) => { A.claveFirms = e.target.value.trim(); guardarAjustes(A); };
 $('aj-alertas-amarillas').onchange = (e) => { A.alertasAmarillas = e.target.checked; guardarAjustes(A); };
 $('aj-voz-alertas').onchange = (e) => {
   A.vozAlertas = e.target.value; A.nombreVozAlertas = e.target.selectedOptions[0]?.textContent || ''; guardarAjustes(A);

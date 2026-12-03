@@ -1,10 +1,10 @@
 // ATLAS · trabajador de servicio: la app abre sin cobertura; las teselas vistas quedan en caché.
-const VERSION = 'atlas-0.15.0';
+const VERSION = 'atlas-0.16.0';
 const APP = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'iconos/icono.svg', 'iconos/icono-192.png',
   'js/app.js', 'js/mapa.js', 'js/ruta.js', 'js/geo.js', 'js/radares.js', 'js/radares-nucleo.mjs', 'js/registro.js', 'js/almacen.js', 'js/voz.js', 'js/voz-clips.mjs',
   'datos/radares-es.json',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/capacitor-core.js', 'js/nativo.js', 'js/enlace.js', 'js/pie.js', 'js/coords.js', 'js/actualizar.js', 'js/asistente.js', 'js/sitios.js', 'js/voz-eleven.js',
-  'js/tiempo.js', 'js/capas/indice.js', 'js/capas/meteo.js', 'datos/zonas-avisos-es.json'];
+  'js/tiempo.js', 'js/capas/indice.js', 'js/capas/meteo.js', 'js/capas/situacion.js', 'js/capas/trafico.js', 'js/capas/fondo.js', 'datos/zonas-avisos-es.json'];
 const TESELAS = 'atlas-teselas';
 const MAX_TESELAS = 4000;
 

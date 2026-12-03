@@ -7,11 +7,12 @@
 // ctx = { map, A, modo, paleta, aviso, decir, alerta, pos, ruta, debajo }
 
 import { PALETAS } from '../mapa.js';
+import { proyectar, distancia } from '../geo.js';
 
 const capas = new Map();
 const PROXIMAMENTE = [
   ['TÁCTICAS', 'Topográfica 3D · Tráfico aéreo · Tráfico marítimo · Infraestructuras críticas'],
-  ['SITUACIÓN', 'Conflictos · Manifestaciones · Cámaras de tráfico · Incendios y terremotos'],
+  ['SITUACIÓN', 'Conflictos · Manifestaciones · Interferencias GPS'],
 ];
 let X = null; // { map, A, guardarAjustes, aviso, modo(), pos(), ruta(), decir, alerta }
 
@@ -34,6 +35,8 @@ export const activa = (id) => !!X?.A.capas?.[id];
 
 export async function poner(id, encendida) {
   const c = capas.get(id); if (!c) return;
+  // Capas excluyentes (p. ej. los fondos de satélite): al encender una se apagan las demás del grupo.
+  if (encendida && c.excluye) for (const o of capas.values()) if (o.id !== id && o.excluye === c.excluye && activa(o.id)) await poner(o.id, false);
   X.A.capas = { ...(X.A.capas || {}), [id]: encendida };
   X.guardarAjustes(X.A);
   try { encendida ? await c.encender?.(ctx()) : await c.apagar?.(ctx()); }
@@ -77,10 +80,61 @@ export function pintarMenu() {
 }
 
 // Ficha que sale al tocar un elemento de una capa (se cierra tocándola).
-export function mostrarInfo(titulo, texto) {
+export function mostrarInfo(titulo, texto, imagen = null) {
   const el = $('capa-info'); if (!el) return;
   el.querySelector('b').textContent = titulo;
   el.querySelector('p').textContent = texto;
+  const img = el.querySelector('img');
+  if (imagen) { img.src = imagen; img.classList.remove('oculto'); } else { img.removeAttribute('src'); img.classList.add('oculto'); }
   el.classList.remove('oculto');
   el.onclick = () => el.classList.add('oculto');
 }
+
+// Puntos que quedan por delante en la ruta, a menos de «margen» metros de ella.
+// Devuelve [{ item, dist }] con la distancia por carretera desde donde estás, de cerca a lejos.
+export function porDelante(ruta, pos, items, coordsDe, margen = 150, maxKm = 300) {
+  const c = ruta?.coords; if (!c?.length || !pos) return [];
+  let i0 = 0, dmin = Infinity;
+  const paso0 = Math.max(1, Math.floor(c.length / 3000));
+  for (let i = 0; i < c.length; i += paso0) { const d = (c[i][0] - pos[0]) ** 2 + (c[i][1] - pos[1]) ** 2; if (d < dmin) { dmin = d; i0 = i; } }
+  const acum = ruta.acum || [];
+  const base = acum[i0] || 0;
+  // Tramos de la ruta por delante (hasta maxKm), con su caja para descartar rápido.
+  const paso = Math.max(1, Math.floor((c.length - i0) / 2500));
+  const tramos = [];
+  for (let i = i0; i < c.length - 1; i += paso) {
+    const j = Math.min(c.length - 1, i + paso), a = c[i], b = c[j];
+    if (acum[i] - base > maxKm * 1000) break;
+    tramos.push({ a, b, i, j, w: Math.min(a[0], b[0]), e: Math.max(a[0], b[0]), s: Math.min(a[1], b[1]), n: Math.max(a[1], b[1]) });
+  }
+  if (!tramos.length) return [];
+  const g = margen / 111000 * 1.5, gx = g / Math.cos(pos[1] * Math.PI / 180);
+  const W = Math.min(...tramos.map((t) => t.w)) - gx, E = Math.max(...tramos.map((t) => t.e)) + gx;
+  const S = Math.min(...tramos.map((t) => t.s)) - g, N = Math.max(...tramos.map((t) => t.n)) + g;
+  const salida = [];
+  for (const it of items) {
+    const p = coordsDe(it); if (!p || p[0] < W || p[0] > E || p[1] < S || p[1] > N) continue;
+    for (const t of tramos) {
+      if (p[0] < t.w - gx || p[0] > t.e + gx || p[1] < t.s - g || p[1] > t.n + g) continue;
+      const pr = proyectar(p, t.a, t.b);
+      if (pr.d <= margen) {
+        const desde = (acum[t.i] ?? 0) - base + distancia(t.a, pr.punto);
+        salida.push({ item: it, dist: Math.max(0, desde) });
+        break;
+      }
+    }
+  }
+  return salida.sort((a, b) => a.dist - b.dist);
+}
+
+// Alertas ya dichas (para no repetir), guardadas en el móvil hasta que caducan.
+const DICHAS = 'atlas-alertas-dichas';
+export function yaDicha(id) { try { return !!JSON.parse(localStorage.getItem(DICHAS) || '{}')[id]; } catch { return false; } }
+export function apuntarDicha(id, hasta = Date.now() + 12 * 3600e3) {
+  try {
+    const d = JSON.parse(localStorage.getItem(DICHAS) || '{}'), ahora = Date.now();
+    for (const k in d) if (d[k] < ahora) delete d[k];
+    d[id] = hasta; localStorage.setItem(DICHAS, JSON.stringify(d));
+  } catch {}
+}
+export const kmHablados = (m) => m < 950 ? `${Math.round(m / 100) * 100} metros` : `${Math.round(m / 1000)} kilómetros`;

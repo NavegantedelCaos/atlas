@@ -19,6 +19,21 @@ export async function pedirJson(url, espera = 15000) {
   } finally { clearTimeout(t); }
 }
 
+// Descarga texto (CSV, XML): en la app, por HTTP nativo; en el navegador, fetch.
+export async function pedirTexto(url, espera = 30000) {
+  if (HttpNativo) {
+    const r = await HttpNativo.get({ url, responseType: 'text', connectTimeout: espera, readTimeout: espera * 2 });
+    if (r.status !== 200) throw new Error('HTTP ' + r.status);
+    return typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
+  }
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), espera * 2);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+
 // Códigos WMO del tiempo → texto en español.
 const CIELO = {
   0: 'despejado', 1: 'casi despejado', 2: 'nubes y claros', 3: 'cubierto', 45: 'niebla', 48: 'niebla con escarcha',

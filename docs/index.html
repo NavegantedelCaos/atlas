@@ -133,9 +133,9 @@
 <section id="p-capas" class="panel oculto">
   <div class="cab"><span>CAPAS</span><button class="cerrar" data-cerrar>✕</button></div>
   <ul id="capas-lista" class="lista capas"></ul>
-  <p class="nota">Toca una capa para encenderla o apagarla. Las que dejes encendidas siguen así al volver a abrir ATLAS. La voz de alertas («Comandante…») vigila los avisos de AEMET aunque la capa esté apagada (se configura en Ajustes).</p>
+  <p class="nota">Toca una capa para encenderla o apagarla. Las que dejes encendidas siguen así al volver a abrir ATLAS. La voz de alertas («Comandante…») vigila los avisos de AEMET y, con ruta, los cortes de la DGT y los incendios, aunque las capas estén apagadas (se configura en Ajustes).</p>
 </section>
-<section id="capa-info" class="oculto"><b></b><p></p><small>TOCA PARA CERRAR</small></section>
+<section id="capa-info" class="oculto"><b></b><img class="oculto" alt=""><p></p><small>TOCA PARA CERRAR</small></section>
 
 <!-- Panel: asistente de voz -->
 <section id="p-asistente" class="panel oculto">
@@ -211,12 +211,15 @@
   <div class="fila"><button id="aj-eleven-cargar">CARGAR VOCES</button><button id="aj-eleven-probar">PROBAR</button></div>
   <p id="aj-eleven-msg" class="nota">Con clave y voz, el asistente responde con ElevenLabs (las indicaciones de conducción no cambian) y guarda cada frase en el móvil para no gastar cupo. Sin conexión o sin cupo, usa la voz del móvil. Para usar una voz de la Voice Library, antes pulsa «Add to my voices» en ElevenLabs. AHORRO gasta la mitad de cupo.</p>
   <div class="sub">VOZ DE ALERTAS · «COMANDANTE…»</div>
-  <label class="interruptor"><input type="checkbox" id="aj-alertas"><span>Alertas meteorológicas por voz (avisos de AEMET donde estás y en tu ruta)</span></label>
+  <label class="interruptor"><input type="checkbox" id="aj-alertas"><span>Alertas por voz: avisos de AEMET donde estás y en tu ruta; con ruta, también cortes y accidentes de la DGT e incendios cerca</span></label>
   <label class="interruptor"><input type="checkbox" id="aj-alertas-amarillas"><span>Incluir avisos amarillos (si no, solo naranja y rojo)</span></label>
   <label class="campo">VOZ DE ALERTAS
     <select id="aj-voz-alertas"><option value="">Voz del móvil (grave)</option></select>
   </label>
   <div class="fila"><button id="aj-probar-alerta">PROBAR ALERTA</button></div>
+  <label class="campo">CLAVE DE NASA FIRMS (OPCIONAL)
+    <input id="aj-firms" type="password" placeholder="Solo si la capa de incendios no carga" autocomplete="off" spellcheck="false">
+  </label>
   <p class="nota">Es una voz distinta de ATLAS 01 y ATLAS 02, con su propio tono de aviso. Para usar una voz de ElevenLabs, pon la clave arriba y pulsa CARGAR VOCES: aparecerán también aquí.</p>
   <div class="sub">COMBUSTIBLE (PRECIOS)</div>
   <div class="segmentos" id="aj-combustible">
@@ -244,7 +247,7 @@
   <div class="fila"><button id="aj-app">ACTUALIZAR ATLAS</button></div>
   <div class="sub">PRUEBAS</div>
   <div class="fila"><button id="aj-simular">SIMULAR CONDUCCIÓN</button></div>
-  <p class="nota">Mapas y rutas: © OpenStreetMap, OpenFreeMap, OSRM y Photon. Radares: OpenStreetMap (ODbL). Los radares móviles no están incluidos. Tiempo: Open-Meteo. Radar de lluvia: RainViewer. Avisos: AEMET vía Meteoalarm (EUMETNET).</p>
+  <p class="nota">Mapas y rutas: © OpenStreetMap, OpenFreeMap, OSRM y Photon. Radares: OpenStreetMap (ODbL). Los radares móviles no están incluidos. Tiempo: Open-Meteo. Radar de lluvia: RainViewer. Avisos: AEMET vía Meteoalarm (EUMETNET). Incendios: NASA FIRMS. Terremotos: USGS. Tráfico y cámaras: DGT (CC BY). Satélite: Esri, EOX Sentinel-2 cloudless (Copernicus), NASA GIBS.</p>
 </section>
 
 <div id="toast" class="oculto"></div>
