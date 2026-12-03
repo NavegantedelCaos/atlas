@@ -4,8 +4,7 @@
 //  · Avisos AEMET: avisos amarillos, naranjas y rojos de AEMET vía Meteoalarm (EUMETNET), pintados por
 //    zonas. La voz de alertas avisa («Comandante, …») si entras o tu ruta pasa por una zona con aviso.
 import { registrar, mostrarInfo } from './indice.js';
-import { pedirJson, vientoEn } from '../tiempo.js';
-import { HttpNativo } from '../nativo.js';
+import { pedirJson, pedirTexto, vientoEn } from '../tiempo.js';
 
 const vacio = { type: 'FeatureCollection', features: [] };
 const horaCorta = (t) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
@@ -141,16 +140,7 @@ async function cargarZonas() {
   return zonas;
 }
 
-async function textoFeed() {
-  if (HttpNativo) {
-    const r = await HttpNativo.get({ url: FEED, responseType: 'text', connectTimeout: 20000, readTimeout: 30000 });
-    if (r.status !== 200) throw new Error('Meteoalarm ' + r.status);
-    return typeof r.data === 'string' ? r.data : String(r.data);
-  }
-  const r = await fetch(FEED);
-  if (!r.ok) throw new Error('Meteoalarm ' + r.status);
-  return r.text();
-}
+const textoFeed = () => pedirTexto(FEED);
 
 // Lee el feed Atom de Meteoalarm: un aviso por zona (código EMMA_ID) con nivel, fenómeno y horas.
 export function leerFeed(xml, ahora = Date.now()) {

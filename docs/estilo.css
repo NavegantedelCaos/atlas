@@ -251,3 +251,5 @@ body.pie #b-voz { bottom: calc(var(--seguro-abajo) + 184px); } /* encima de las 
 #capa-info b { display: block; color: var(--aviso); letter-spacing: 0.2em; font-size: 11px; font-weight: 500; margin-bottom: 6px; }
 #capa-info p { color: var(--fuerte); font-size: 13px; line-height: 1.45; }
 #capa-info small { display: block; margin-top: 8px; font-size: 9px; letter-spacing: 0.2em; color: var(--tenue); }
+#capa-info img { display: block; width: 100%; max-height: 38vh; object-fit: contain; background: #000; margin-bottom: 8px; border: 1px solid var(--linea); }
+body[data-modo="nocturno"] #capa-info img { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(3) brightness(0.55); }
