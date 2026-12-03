@@ -86,5 +86,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Avisos por vibración en el modo a pie -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Micrófono para el asistente de voz («búscame una gasolinera») -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Android 11+: para poder usar el reconocedor de voz del sistema -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

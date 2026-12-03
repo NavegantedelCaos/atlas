@@ -36,10 +36,11 @@ export function waypoints(ruta) {
   const lista = [];
   ruta.pasos.forEach((p, i) => {
     if (p.menor || p.maneuver.type === 'depart') return;
-    const fin = p.maneuver.type === 'arrive';
-    lista.push({ indice: i, n: lista.length + 1, coords: p.maneuver.location, fin, inicio: p.inicio });
+    const fin = p.maneuver.type === 'arrive' && p.parada == null;
+    lista.push({ indice: i, n: lista.length + 1, coords: p.maneuver.location, fin, inicio: p.inicio,
+      parada: p.parada != null ? (p.paradaRef?.nombre || 'PARADA').toUpperCase().slice(0, 14) : null });
   });
-  lista.forEach((w) => (w.nombre = w.fin ? 'OBJ' : `WP${w.n}`));
+  lista.forEach((w) => (w.nombre = w.fin ? 'OBJ' : w.parada || `WP${w.n}`));
   return lista;
 }
 export function geojsonWaypoints(lista, activo) {
@@ -211,7 +212,7 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 // ───────────────── Puntos fijos: BASE (la marcas tú) y COCHE (se guarda solo al pasar de coche a pie)
 export function geojsonPuntos(A) {
   const f = [];
-  if (A.base) f.push({ type: 'Feature', properties: { nombre: 'BASE', tipo: 'base' }, geometry: { type: 'Point', coordinates: A.base.coords } });
+  for (const b of A.bases || []) f.push({ type: 'Feature', properties: { nombre: b.nombre.toUpperCase(), tipo: 'base' }, geometry: { type: 'Point', coordinates: b.coords } });
   if (A.coche) f.push({ type: 'Feature', properties: { nombre: 'COCHE', tipo: 'coche' }, geometry: { type: 'Point', coordinates: A.coche.coords } });
   return { type: 'FeatureCollection', features: f };
 }
