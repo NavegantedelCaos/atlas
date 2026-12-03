@@ -196,6 +196,7 @@ async function nuevaPosicion(p, velocidad, rumboGps, acc, t) {
   pintarDatosPie();
   $('hud-rumbo').textContent = rumboActual == null ? '---' : String(Math.round(rumboActual)).padStart(3, '0') + '°';
 
+  enviarPosicion(t);
   if (siguiendo) seguir();
   if (ruta) guiar();
   if (A.radares && !aPie) vigilarRadares();
@@ -673,6 +674,58 @@ async function sincronizar(manual = false) {
 setInterval(sincronizar, 60000);
 addEventListener('online', () => sincronizar());
 
+// ───────────────── Posición en vivo para ONIX (el PC ve dónde está el móvil)
+// El móvil manda su última posición al servidor del PC cada 5 s; la ruta, solo cuando cambia.
+let ultimoEnvio = 0, enviando = false, rutaEnviada = null;
+async function enviarPosicion(t) {
+  const pc = A.pc;
+  if (!pc || simulador || vistaOnix || enviando || t - ultimoEnvio < 5000 || !pos) return;
+  ultimoEnvio = t; enviando = true;
+  const cuerpo = { usuario: A.usuario || '', lat: +pos[1].toFixed(6), lon: +pos[0].toFixed(6), kmh: Math.round(vel * 3.6),
+    rumbo: rumboActual == null ? null : Math.round(rumboActual), precision: Math.round(precision || 0), t, aPie,
+    destino: destino ? { nombre: destino.nombre || destino.titulo || '', coords: destino.coords } : null };
+  const idRuta = ruta ? ruta.coords.length + ':' + ruta.coords[0] + ':' + ruta.coords[ruta.coords.length - 1] : null;
+  if (idRuta !== rutaEnviada) cuerpo.ruta = ruta ? aligerar(ruta.coords, 400) : null;
+  try {
+    const r = await fetch(pc.replace(/\/$/, '') + '/api/posicion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    if (r.ok && 'ruta' in cuerpo) rutaEnviada = idRuta;
+  } catch {} finally { enviando = false; }
+}
+function aligerar(c, max) {
+  if (c.length <= max) return c;
+  const paso = c.length / max, r = [];
+  for (let i = 0; i < max; i++) r.push(c[Math.floor(i * paso)]);
+  r.push(c[c.length - 1]);
+  return r;
+}
+
+// En la vista previa de ONIX se sigue al móvil: el PC pregunta al servidor cada 3 s por su última posición.
+let rutaMovil = null;
+async function seguirMovil() {
+  try {
+    const r = await fetch(location.origin + '/api/posicion', { cache: 'no-store' });
+    const j = await r.json();
+    const m = (j.posiciones || []).sort((a, b) => b.t - a.t)[0];
+    if (!m) { $('st-gps').textContent = 'MÓVIL SIN DATOS'; $('st-gps').className = 'st apagado'; return; }
+    const seg = Math.max(0, Math.round((Date.now() - m.recibido) / 1000));
+    const viejo = seg > 60;
+    $('st-gps').textContent = `MÓVIL${m.usuario ? ' ' + m.usuario : ''} · ${seg < 60 ? 'HACE ' + seg + ' S' : 'HACE ' + Math.round(seg / 60) + ' MIN'}`;
+    $('st-gps').className = 'st ' + (viejo ? 'apagado' : 'ok');
+    const primera = !pos;
+    pos = [m.lon, m.lat]; vel = (m.kmh || 0) / 3.6; precision = m.precision; rumboActual = m.rumbo;
+    marcador.setLngLat(pos); if (!marcador._map) marcador.addTo(map);
+    if (rumboActual != null) marcador.setRotation(rumboActual);
+    elYo.style.opacity = viejo ? '0.45' : '1';
+    $('hud-vel').textContent = m.kmh || 0;
+    $('hud-rumbo').textContent = m.rumbo == null ? '---' : String(m.rumbo).padStart(3, '0') + '°';
+    ponerDatos(map, 'destino', m.destino?.coords ? { type: 'Feature', geometry: { type: 'Point', coordinates: m.destino.coords } } : { type: 'FeatureCollection', features: [] });
+    const idRuta = m.ruta ? m.ruta.length + ':' + m.ruta[0] : null;
+    if (idRuta !== rutaMovil) { rutaMovil = idRuta; ponerDatos(map, 'ruta', m.ruta ? { type: 'Feature', geometry: { type: 'LineString', coordinates: m.ruta } } : { type: 'FeatureCollection', features: [] }); }
+    if (primera) { siguiendo = true; map.jumpTo({ center: pos, zoom: 14 }); }
+    else if (siguiendo) map.easeTo({ center: pos, duration: 800 });
+  } catch { $('st-gps').textContent = 'SIN SERVIDOR'; $('st-gps').className = 'st apagado'; }
+}
+
 // ───────────────── Capas de Cortex (se configuran en ONIX)
 let ultimasCapas = 0;
 async function actualizarCapas(forzar = false) {
@@ -681,7 +734,7 @@ async function actualizarCapas(forzar = false) {
   ultimasCapas = Date.now();
   try {
     if (await capas.actualizar(pc)) { capas.aplicar(map, modoActual || 'tactico'); if (forzar && !vistaOnix) aviso('Capas de Cortex actualizadas'); }
-    if (vistaOnix) encuadrarCapas();
+    if (vistaOnix && !pos) encuadrarCapas();
   } catch (e) { if (forzar) aviso('Capas: ' + e.message); }
   $('aj-capas-info').textContent = capas.resumen();
 }
@@ -861,8 +914,8 @@ ponerPerfil(aPie ? 'pie' : 'coche', false);
   mantenerEncendida(); // al abrirse sola (rutina del Bluetooth) nadie toca la pantalla
   await registro.recuperar(); pintarRec();
   sincronizar();
-  // En la vista previa de ONIX (PC sin GPS) no se pide la ubicación: solo se enseña el mapa con las capas.
-  if (vistaOnix) { $('st-gps').textContent = 'VISTA PREVIA · ONIX'; $('st-gps').className = 'st ok'; } else arrancarGPS();
+  // En la vista previa de ONIX no se usa el GPS del PC: se enseña dónde está el móvil (posición que manda al servidor).
+  if (vistaOnix) { seguirMovil(); setInterval(seguirMovil, 3000); } else arrancarGPS();
   if (!nativa && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (params.get('destino')) irDesdeEnlace(params.get('destino'));
   // Compartido desde otra app: en Android con el plugin Enlace; en la web instalada, por share_target.

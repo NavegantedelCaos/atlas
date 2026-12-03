@@ -1,5 +1,5 @@
 // ATLAS · trabajador de servicio: la app abre sin cobertura; las teselas vistas quedan en caché.
-const VERSION = 'atlas-0.15.0';
+const VERSION = 'atlas-0.15.1';
 const APP = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'iconos/icono.svg', 'iconos/icono-192.png',
   'js/app.js', 'js/mapa.js', 'js/ruta.js', 'js/geo.js', 'js/radares.js', 'js/radares-nucleo.mjs', 'js/registro.js', 'js/almacen.js', 'js/voz.js', 'js/voz-clips.mjs',
   'datos/radares-es.json',

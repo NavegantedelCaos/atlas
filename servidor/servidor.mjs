@@ -40,6 +40,16 @@ const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname === '/api/estado') return json(res, 200, { ok: true, nombre: 'ATLAS', version: VERSION, carpeta: CARPETA, cortex: CORTEX, capas: capas.archivoConfig });
+    // Posición en vivo del móvil: el móvil la manda (también por Tailscale); solo el propio PC (ONIX) la lee.
+    if (url.pathname === '/api/posicion' && req.method === 'POST') {
+      guardarPosicion(JSON.parse(await leerCuerpo(req)));
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/posicion' && req.method === 'GET') {
+      if (!soloEsteEquipo(req)) return json(res, 403, { ok: false, error: 'La posición solo se consulta desde este PC' });
+      const limite = Date.now() - 12 * 3600e3;
+      return json(res, 200, { ok: true, posiciones: [...posiciones.values()].filter((p) => p.recibido > limite) });
+    }
     // Capas de información: el móvil pide /api/capas (con los datos); ONIX lee y guarda /api/capas/config.
     if (url.pathname === '/api/capas' && req.method === 'GET') return json(res, 200, { ok: true, ...(await capas.paraMovil()) });
     if (url.pathname === '/api/capas/config' && req.method === 'GET') return json(res, 200, { ok: true, config: await capas.leerConfig(), ...(await capas.resumen()) });
@@ -60,6 +70,24 @@ const servidor = http.createServer(async (req, res) => {
     return json(res, 500, { ok: false, error: e.message });
   }
 });
+
+// Última posición de cada móvil (en memoria: no se guarda en disco).
+const posiciones = new Map();
+function guardarPosicion(p) {
+  const n = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  const lat = n(p?.lat), lon = n(p?.lon);
+  if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('Posición no válida');
+  const usuario = String(p.usuario || '').replace(/[^\w.-]/g, '').slice(0, 40);
+  const previa = posiciones.get(usuario);
+  const coords = (c) => (Array.isArray(c) && c.length >= 2 && c.every(Number.isFinite) ? [c[0], c[1]] : null);
+  let ruta = previa?.ruta ?? null;
+  if ('ruta' in p) ruta = Array.isArray(p.ruta) ? p.ruta.slice(0, 2000).map(coords).filter(Boolean) : null;
+  posiciones.set(usuario, {
+    usuario, lat, lon, kmh: n(p.kmh) ?? 0, rumbo: n(p.rumbo), precision: n(p.precision), aPie: !!p.aPie,
+    t: n(p.t) ?? Date.now(), recibido: Date.now(), ruta,
+    destino: p.destino && coords(p.destino.coords) ? { nombre: String(p.destino.nombre || '').slice(0, 80), coords: coords(p.destino.coords) } : null,
+  });
+}
 
 // Cambiar la configuración solo desde el propio PC (ONIX), no desde la red ni desde Tailscale.
 function soloEsteEquipo(req) {
