@@ -12,6 +12,9 @@ import * as pie from './pie.js';
 import * as actualizacion from './actualizar.js';
 import { mgrs, textoUtm, textoGrados } from './coords.js';
 import * as asistente from './asistente.js';
+import * as capas from './capas/indice.js';
+import './capas/meteo.js'; // registra lluvia, viento y avisos AEMET
+import { avisosEn } from './capas/meteo.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
@@ -105,7 +108,7 @@ setInterval(modoAutomatico, 5 * 60000);
 document.getElementById('velo').style.opacity = String(1 - (A.brillo || 1));
 
 // ───────────────── Voz y pitidos (ver voz.js)
-voz.configurar({ activa: A.voz, estilo: A.estiloVoz, nombre: A.nombreVoz });
+voz.configurar({ activa: A.voz, estilo: A.estiloVoz, nombre: A.nombreVoz, vozAlertas: A.vozAlertas || '', alertas: A.alertasMeteo !== false });
 // Voz del asistente elegida por Oscar en ElevenLabs (se usa si no se ha elegido otra en Ajustes).
 if (!A.vozEleven) { A.vozEleven = 'D7I2HwFziMijSEmGmxxN'; A.nombreVozEleven = 'Voz del asistente (elegida)'; guardarAjustes(A); }
 const ponerEleven = () => voz.eleven.configurar({ clave: A.claveEleven, vozId: A.vozEleven, modelo: A.modeloEleven, velocidad: +A.velEleven || 0.9 });
@@ -670,6 +673,7 @@ addEventListener('online', () => sincronizar());
 // Ajustes
 function pintarAjustes() {
   $('aj-gemini').value = A.claveGemini || '';
+  pintarAlertas();
   pintarEleven();
   document.querySelectorAll('#aj-combustible button').forEach((b) => b.classList.toggle('activo', b.dataset.v === (A.combustible || 'gasoleoA')));
   infoApp();
@@ -713,6 +717,10 @@ async function cargarVocesEleven() {
     sel.innerHTML = '<option value="">— elige una voz —</option>';
     for (const v of vs) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.detalle ? `${v.nombre} (${v.detalle})` : v.nombre; sel.appendChild(o); }
     sel.value = vs.some((v) => v.id === A.vozEleven) ? A.vozEleven : '';
+    const selA = $('aj-voz-alertas');
+    selA.innerHTML = '<option value="">Voz del móvil (grave)</option>';
+    for (const v of vs) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.detalle ? `${v.nombre} (${v.detalle})` : v.nombre; selA.appendChild(o); }
+    selA.value = vs.some((v) => v.id === A.vozAlertas) ? A.vozAlertas : '';
     const c = await voz.eleven.cupo(A.claveEleven).catch(() => null);
     m.textContent = `${vs.length} voces en tu cuenta.` + (c ? ` Cupo usado este mes: ${c.usados.toLocaleString('es-ES')} de ${c.limite.toLocaleString('es-ES')} caracteres.` : '');
   } catch (e) { m.textContent = e.message; }
@@ -834,7 +842,40 @@ ponerPerfil(aPie ? 'pie' : 'coche', false);
 
 // ───────────────── Asistente de voz (ver asistente.js)
 asistente.iniciar({ map, A, guardarAjustes, pos: () => pos, ruta: () => ruta, destino: () => destino, aPie: () => aPie,
-  irA, terminarRuta, aviso, abrirPanel, cerrarPaneles });
+  irA, terminarRuta, aviso, abrirPanel, cerrarPaneles, avisosEn });
+
+// ───────────────── Capas (ver capas/indice.js) y voz de alertas
+capas.registrar({
+  id: 'radares', grupo: 'NAVEGACIÓN', nombre: 'Radares fijos', nota: 'Los círculos de los radares en el mapa. Los avisos de radar siguen igual aunque los ocultes.',
+  encender: ({ map }) => ['radares', 'radares-limite'].forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'visible')),
+  apagar: ({ map }) => ['radares', 'radares-limite'].forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none')),
+  reponer: ({ map }) => {},
+});
+// Los radares se ven por defecto: si nunca se ha tocado su interruptor, empieza encendido.
+if (A.capas?.radares === undefined) { A.capas = { ...(A.capas || {}), radares: true }; guardarAjustes(A); }
+map.on('style.load', () => { if (A.capas?.radares === false) ['radares', 'radares-limite'].forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none')); });
+capas.iniciar({ map, A, guardarAjustes, aviso, abrirPanel, modo: () => modoActual, pos: () => pos, ruta: () => ruta,
+  decir, alerta: (t) => voz.alerta(t) });
+function pintarAlertas() {
+  $('aj-alertas').checked = A.alertasMeteo !== false;
+  $('aj-alertas-amarillas').checked = A.alertasAmarillas !== false;
+  const sel = $('aj-voz-alertas');
+  if (A.vozAlertas && ![...sel.options].some((o) => o.value === A.vozAlertas)) {
+    const o = document.createElement('option'); o.value = A.vozAlertas; o.textContent = A.nombreVozAlertas || A.vozAlertas; sel.appendChild(o);
+  }
+  sel.value = A.vozAlertas || '';
+}
+$('aj-alertas').onchange = (e) => { A.alertasMeteo = e.target.checked; guardarAjustes(A); voz.configurar({ alertas: A.alertasMeteo }); };
+$('aj-alertas-amarillas').onchange = (e) => { A.alertasAmarillas = e.target.checked; guardarAjustes(A); };
+$('aj-voz-alertas').onchange = (e) => {
+  A.vozAlertas = e.target.value; A.nombreVozAlertas = e.target.selectedOptions[0]?.textContent || ''; guardarAjustes(A);
+  voz.configurar({ vozAlertas: A.vozAlertas }); $('aj-probar-alerta').click();
+};
+$('aj-probar-alerta').onclick = () => {
+  if (!A.voz) return aviso('La voz está apagada (ATLAS 01)');
+  if (A.alertasMeteo === false) return aviso('Activa antes las alertas por voz');
+  voz.alerta('Comandante, aviso naranja por viento en su ruta, hasta las 21 horas.', true);
+};
 $('as-cerrar').onclick = () => { asistente.cerrar(); cerrarPaneles(); };
 $('aj-gemini').onchange = (e) => {
   A.claveGemini = e.target.value.trim(); A.modeloGemini = ''; guardarAjustes(A);
