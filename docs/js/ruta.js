@@ -12,14 +12,17 @@ const SERVIDORES_PIE = ['https://routing.openstreetmap.de/routed-foot/route/v1/d
 
 export async function calcularRuta(desde, hasta, rumboActual = null, perfil = 'coche') {
   const pie = perfil === 'pie';
-  const coords = `${desde[0].toFixed(6)},${desde[1].toFixed(6)};${hasta[0].toFixed(6)},${hasta[1].toFixed(6)}`;
+  // hasta: un punto [lon, lat] o una lista de puntos (paradas intermedias y destino final).
+  const destinos = Array.isArray(hasta[0]) ? hasta : [hasta];
+  const coords = [desde, ...destinos].map((c) => `${c[0].toFixed(6)},${c[1].toFixed(6)}`).join(';');
+  const resto = ';unlimited'.repeat(destinos.length);
   // radiuses: el inicio se ajusta a una calle cercana (≤ 35 m) para no engancharse a otra paralela.
   let consulta = pie
-    ? `?overview=full&geometries=geojson&steps=true&alternatives=false&radiuses=60;unlimited`
-    : `?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true&radiuses=35;unlimited`;
+    ? `?overview=full&geometries=geojson&steps=true&alternatives=false&radiuses=60${resto}`
+    : `?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true&radiuses=35${resto}`;
   // El rumbo hace que la ruta salga en el sentido en que circulas (sin mandarte a contramano ni a dar la vuelta).
   // A pie no hace falta: puedes darte la vuelta donde quieras.
-  if (rumboActual != null && !pie) consulta += `&bearings=${Math.round(rumboActual)},45;`;
+  if (rumboActual != null && !pie) consulta += `&bearings=${Math.round(rumboActual)},45${';'.repeat(destinos.length)}`;
   let ultimo = null;
   for (const base of pie ? SERVIDORES_PIE : SERVIDORES) {
     try {
@@ -56,7 +59,9 @@ function prepararRuta(ruta) {
   const coords = ruta.geometry.coordinates;
   const acum = [0];
   for (let i = 1; i < coords.length; i++) acum.push(acum[i - 1] + distancia(coords[i - 1], coords[i]));
-  const pasos = ruta.legs.flatMap((l) => l.steps);
+  // Con paradas hay un tramo (leg) por parada: la llegada a cada parada intermedia queda marcada como «parada».
+  const ultimoTramo = ruta.legs.length - 1;
+  const pasos = ruta.legs.flatMap((l, t) => l.steps.map((s) => ({ ...s, tramo: t })));
   let inicio = 0;
   const lista = pasos.map((s) => {
     const m = s.maneuver;
@@ -67,8 +72,10 @@ function prepararRuta(ruta) {
     const menor = m.type === 'exit roundabout' || m.type === 'exit rotary'
       || ((m.type === 'new name' || m.type === 'continue' || m.type === 'notification') && (recto || /slight/.test(m.modifier)))
       || (recto && ['turn', 'fork', 'merge', 'end of road'].includes(m.type))
-      || (recto && m.type === 'roundabout turn' && !m.exit);
-    const p = { ...s, inicio, menor, texto: instruccion(s), via: s.ref || s.name || '' };
+      || (recto && m.type === 'roundabout turn' && !m.exit)
+      || (m.type === 'depart' && s.tramo > 0); // la salida tras una parada no es una maniobra
+    const parada = m.type === 'arrive' && s.tramo < ultimoTramo ? s.tramo : null;
+    const p = { ...s, inicio, menor, parada, texto: parada != null ? 'Llegas a la parada' : instruccion(s), via: s.ref || s.name || '' };
     inicio += s.distance;
     return p;
   });

@@ -57,7 +57,7 @@
   </button>
   <button id="b-perfil" title="Coche / a pie" aria-label="Coche o a pie"></button>
   <button id="b-vista" class="solo-pie" title="Vista de águila (2D) o 3D esquemática" aria-label="Vista 2D o 3D">2D</button>
-  <button id="b-base" class="solo-pie" title="Base, coche, rastro y cronómetro" aria-label="Base">
+  <button id="b-base" title="Bases, coche, rastro y cronómetro" aria-label="Bases">
     <svg viewBox="0 0 24 24"><path d="M6 21V3M6 4h11l-2.5 4L17 12H6"/></svg>
   </button>
   <button id="b-noche" title="Modo nocturno rojo" aria-label="Modo nocturno">
@@ -73,6 +73,9 @@
     <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
   </button>
 </nav>
+<button id="b-voz" class="boton-voz" title="Hablar con ATLAS 02: «búscame una gasolinera»" aria-label="Asistente de voz">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg><span>ATLAS 02</span>
+  </button>
 <button id="b-centrar" class="oculto">RECENTRAR</button>
 
 <!-- HUD inferior -->
@@ -111,25 +114,51 @@
   <div class="segmentos sel-perfil"><button data-v="coche">COCHE</button><button data-v="pie">A PIE</button></div>
   <input id="buscar" type="search" placeholder="Dirección, lugar o coordenadas" autocomplete="off" enterkeyhint="search">
   <ul id="resultados" class="lista"></ul>
+  <div id="trayecto-caja" class="trayecto">
+    <div class="sub">RUTA POR BASES</div>
+    <p id="trayecto-vacio" class="nota">Toca «+» en las bases de abajo, en el orden en que quieras pasar por ellas. La última es el destino final.</p>
+    <ol id="trayecto"></ol>
+    <div class="fila" id="trayecto-botones"><button id="b-iniciar-tr" class="principal">INICIAR RUTA</button><button id="b-limpiar-tr">LIMPIAR</button></div>
+  </div>
+  <div class="sub">BASES · TOCA PARA IR · + PARA AÑADIR AL TRAYECTO</div>
+  <ul id="lista-bases" class="lista"></ul>
   <div class="sub">RECIENTES</div>
   <ul id="recientes" class="lista"></ul>
 </section>
 
+<!-- Panel: asistente de voz -->
+<section id="p-asistente" class="panel oculto">
+  <div class="cab"><span>ATLAS 02 · ASISTENTE</span><span id="as-estado" class="as-estado"></span><button class="cerrar" id="as-cerrar">✕</button></div>
+  <p id="as-oido" class="as-oido"></p>
+  <p id="as-resp" class="as-resp"></p>
+  <ul id="as-lista" class="lista"></ul>
+  <div class="fila"><button id="as-hablar">HABLAR</button></div>
+  <p class="nota">Ejemplos: «gasolinera», «gasolinera de 95 cerca», «un hotel barato en la ruta», «restaurante», «farmacia», «llévame a Valencia», «la primera», «la más barata», «la más cerca», «cancela la ruta». <span id="as-nota"></span></p>
+</section>
+
 <!-- Panel: base -->
 <section id="p-base" class="panel oculto">
-  <div class="cab"><span>BASE</span><button class="cerrar" data-cerrar>✕</button></div>
-  <p id="base-info" class="nota"></p>
-  <div class="fila"><button id="b-marcar-base">MARCAR BASE AQUÍ</button><button id="b-ir-base">RETORNO A BASE</button></div>
-  <div class="fila"><button id="b-ir-coche">VOLVER AL COCHE</button><button id="b-borrar-base">BORRAR BASE</button></div>
-  <p class="nota">La base y el coche se guardan en el móvil aunque cierres la app. El coche se apunta solo al pasar de COCHE a A PIE.</p>
-  <div class="sub">RASTRO Y CRONÓMETRO</div>
-  <p id="crono-info" class="nota"></p>
-  <div class="fila"><button id="b-crono">PAUSAR CRONO</button><button id="b-reiniciar">REINICIAR CRONO Y RASTRO</button></div>
+  <div class="cab"><span>BASES</span><button class="cerrar" data-cerrar>✕</button></div>
+  <div class="fila"><button id="b-marcar-base" class="principal">MARCAR BASE AQUÍ</button></div>
+  <p class="nota">También puedes mantener pulsado un punto del mapa o tocar ★ en un resultado del buscador para guardarlo como base. Se guardan en el móvil aunque cierres la app.</p>
+  <ul id="bases-gestion" class="lista"></ul>
+  <div class="sub">COCHE</div>
+  <p id="coche-info" class="nota"></p>
+  <div class="fila"><button id="b-ir-coche">VOLVER AL COCHE</button></div>
+  <div class="solo-pie">
+    <div class="sub">RASTRO Y CRONÓMETRO</div>
+    <p id="crono-info" class="nota"></p>
+    <div class="fila"><button id="b-crono">PAUSAR CRONO</button><button id="b-reiniciar">REINICIAR CRONO Y RASTRO</button></div>
+  </div>
 </section>
 
 <!-- Panel: recorridos -->
 <section id="p-viajes" class="panel oculto">
   <div class="cab"><span>RECORRIDOS</span><button class="cerrar" data-cerrar>✕</button></div>
+  <div class="sub">PLANIFICAR UNA RUTA</div>
+  <div class="fila"><button id="b-crear-ruta" class="principal">CREAR RUTA POR BASES</button></div>
+  <p class="nota">Para ir a un sitio usa la lupa. Para una ruta con varias paradas, marca bases (bandera) y únelas aquí.</p>
+  <div class="sub">REGISTRO DE LO RECORRIDO (DIARIO PARA CORTEX)</div>
   <div class="fila"><button id="b-rec">EMPEZAR A REGISTRAR</button><button id="b-sync">ENVIAR A CORTEX</button></div>
   <p id="sync-msg" class="nota"></p>
   <ul id="viajes" class="lista"></ul>
@@ -143,7 +172,8 @@
   </label>
   <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
   <p id="aj-pc-msg" class="nota"></p>
-  <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz</span></label>
+  <div class="sub">ATLAS 01 · VOZ DE NAVEGACIÓN</div>
+  <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz de navegación (ATLAS 01)</span></label>
   <div class="sub">ESTILO DE VOZ</div>
   <div class="segmentos" id="aj-estilo-voz">
     <button data-v="radio">RADIO</button><button data-v="normal">NORMAL</button>
@@ -152,6 +182,27 @@
     <select id="aj-nombre-voz"></select>
   </label>
   <div class="fila"><button id="aj-probar-voz">PROBAR VOZ</button></div>
+  <div class="sub">ATLAS 02 · ASISTENTE · 1. CEREBRO (GEMINI)</div>
+  <label class="campo">CLAVE DE GEMINI (EMPIEZA POR AIza)
+    <input id="aj-gemini" type="password" placeholder="Pega aquí la clave de aistudio.google.com" autocomplete="off" spellcheck="false">
+  </label>
+  <div class="fila"><button id="aj-probar-ia">PROBAR CLAVE</button></div>
+  <p id="aj-ia-msg" class="nota">Sin clave entiende las órdenes básicas (gasolinera, hotel, restaurante, llévame a…). Con clave puedes hablarle libre. La clave se guarda solo en este móvil.</p>
+  <div class="sub">ATLAS 02 · ASISTENTE · 2. VOZ (ELEVENLABS)</div>
+  <label class="campo">CLAVE DE ELEVENLABS (EMPIEZA POR sk_)
+    <input id="aj-eleven" type="password" placeholder="elevenlabs.io › perfil › API Keys" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="campo">VOZ
+    <select id="aj-eleven-voz"><option value="">— pega la clave y pulsa CARGAR VOCES —</option></select>
+  </label>
+  <div class="segmentos" id="aj-eleven-modelo"><button data-v="eleven_multilingual_v2">CALIDAD</button><button data-v="eleven_flash_v2_5">AHORRO</button></div>
+  <div class="segmentos" id="aj-eleven-vel"><button data-v="0.8">LENTA</button><button data-v="0.9">NORMAL</button><button data-v="1">RÁPIDA</button></div>
+  <div class="fila"><button id="aj-eleven-cargar">CARGAR VOCES</button><button id="aj-eleven-probar">PROBAR</button></div>
+  <p id="aj-eleven-msg" class="nota">Con clave y voz, el asistente responde con ElevenLabs (las indicaciones de conducción no cambian) y guarda cada frase en el móvil para no gastar cupo. Sin conexión o sin cupo, usa la voz del móvil. Para usar una voz de la Voice Library, antes pulsa «Add to my voices» en ElevenLabs. AHORRO gasta la mitad de cupo.</p>
+  <div class="sub">COMBUSTIBLE (PRECIOS)</div>
+  <div class="segmentos" id="aj-combustible">
+    <button data-v="gasoleoA">DIÉSEL</button><button data-v="g95">95</button><button data-v="g98">98</button><button data-v="glp">GLP</button>
+  </div>
   <label class="interruptor"><input type="checkbox" id="aj-radares"><span>Avisos de radar</span></label>
   <label class="interruptor"><input type="checkbox" id="aj-auto"><span>Registrar recorridos solo</span></label>
   <div class="sub">DESPLAZAMIENTO</div>
