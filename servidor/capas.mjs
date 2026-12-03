@@ -4,7 +4,7 @@
 //   notas       → notas de Cortex con coordenadas en sus propiedades (coordenadas, location, lat/lon…),
 //                 filtradas por carpeta, etiqueta y/o tipo.
 //   archivo     → un .geojson, .gpx o .kml de la bóveda.
-//   recorridos  → las trazas de ATLAS guardadas en Recorridos de los últimos N días.
+//   recorridos  → las trazas de ATLAS guardadas en Recorridos de los últimos N días (de un usuario o de todos).
 import { readFile, writeFile, readdir, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -43,6 +43,7 @@ export function normalizar(c) {
       carpeta: t(x.carpeta).replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''), etiqueta: t(x.etiqueta, 60).replace(/^#/, ''),
       tipoNota: t(x.tipoNota, 60), ruta: t(x.ruta, 240).replace(/\\/g, '/').replace(/^\/+/, ''),
       dias: Math.max(1, Math.min(3650, Math.round(+x.dias || 30))),
+      usuario: String(x.usuario ?? '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20),
     });
   }
   return { version: 1, actualizado: c?.actualizado || null, base, propias };
@@ -111,12 +112,25 @@ export function crearCapas(cortex) {
       const g = ext === '.gpx' ? deGpx(texto) : ext === '.kml' ? deKml(texto) : deGeojson(texto);
       fc.features = g.features;
     } else if (c.tipo === 'recorridos') {
-      const dir = path.join(cortex, 'Recorridos');
+      // Recorridos/<USUARIO>/<AAAA>/<AAAA-MM>/<AAAA-MM-DD HHMM — …>.gpx (y sueltos en Recorridos/, de versiones antiguas)
       const desde = new Date(Date.now() - c.dias * 864e5).toISOString().slice(0, 10);
-      let fs = []; try { fs = (await readdir(dir)).filter((f) => f.endsWith('.gpx') && f.slice(0, 10) >= desde).sort().reverse().slice(0, 200); } catch {}
-      for (const f of fs) {
-        const g = deGpx(await readFile(path.join(dir, f), 'utf8'), 400);
-        for (const x of g.features) if (x.geometry.type === 'LineString') fc.features.push({ ...x, properties: { nombre: f.replace(/\.gpx$/, ''), nota: 'Recorridos/' + f.replace(/\.gpx$/, '.md') } });
+      const fs = [];
+      async function buscarGpx(rel, nivel) {
+        let es = []; try { es = await readdir(path.join(cortex, rel), { withFileTypes: true }); } catch { return; }
+        for (const e of es) {
+          if (e.isDirectory() && nivel < 3) {
+            if (nivel === 0 && c.usuario && e.name !== c.usuario) continue;
+            if (nivel === 1 && e.name < desde.slice(0, 4)) continue;
+            if (nivel === 2 && e.name < desde.slice(0, 7)) continue;
+            await buscarGpx(rel + '/' + e.name, nivel + 1);
+          } else if (e.isFile() && e.name.endsWith('.gpx') && e.name.slice(0, 10) >= desde && (nivel === 3 || !c.usuario)) fs.push({ rel, f: e.name, usuario: nivel === 3 ? rel.split('/')[1] : '' });
+        }
+      }
+      await buscarGpx('Recorridos', 0);
+      fs.sort((a, b) => b.f.localeCompare(a.f)).splice(200);
+      for (const { rel, f, usuario } of fs) {
+        const g = deGpx(await readFile(path.join(cortex, rel, f), 'utf8'), 400);
+        for (const x of g.features) if (x.geometry.type === 'LineString') fc.features.push({ ...x, properties: { nombre: (usuario ? usuario + ' · ' : '') + f.replace(/\.gpx$/, ''), usuario, nota: rel + '/' + f.replace(/\.gpx$/, '.md') } });
       }
     }
     if (fc.features.length > MAX_ELEMENTOS) fc.features.length = MAX_ELEMENTOS;

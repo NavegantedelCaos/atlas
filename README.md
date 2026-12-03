@@ -3,7 +3,12 @@
 Navegación para el coche con estética táctica: mapa negro, modo nocturno rojo, modo sigilo (solo la próxima maniobra), voz en español, avisos de radares fijos y registro automático de cada recorrido en la bóveda Cortex.
 
 - **App:** `docs/` (web instalable, publicada en GitHub Pages: https://navegantedelcaos.github.io/atlas/).
-- **Servidor del PC:** `servidor/servidor.mjs` recibe los recorridos del móvil y escribe en `Cortex/Recorridos` una nota, su traza `.gpx` y un mapa `.svg`.
+- **Servidor del PC:** `servidor/servidor.mjs` recibe los recorridos del móvil y escribe en `Cortex/Recorridos/<USUARIO>/<año>/<año-mes>/` una nota por recorrido (con su traza `.gpx` y un mapa `.svg`) y una nota diaria `<año-mes-día>.md` con los recorridos y kilómetros de ese día.
+
+## Usuarios
+Cada recorrido lleva el código de quien conduce (Ajustes → **USUARIO**, por ejemplo `CRV003`). La lista está en `Cortex/ATLAS/usuarios.json` (viene con CRV003) y solo se cambia desde el PC: `POST /api/usuarios` con `{"id":"ABC001","nombre":"…"}` (o `"activo": false` para dar de baja). El PC rechaza recorridos de usuarios que no están dados de alta, y el móvil los guarda hasta que se resuelva. Sin usuario puesto, los recorridos se graban igual pero no se envían. Los recorridos sueltos de versiones anteriores se pasan solos al primer usuario de la lista al arrancar el servidor.
+
+`GET /api/recorridos?usuario=CRV003&desde=2026-12-01&hasta=2026-12-31` (solo desde el PC) devuelve la lista por usuario y fecha. La capa «Recorridos» de ONIX admite filtrar por usuario.
 - **Radares:** `herramientas/actualizar-radares.mjs` renueva la copia incluida (`docs/datos/radares-es.json`). Además, el móvil los actualiza solo cada semana.
 
 ## Fuentes (todas libres, sin clave)
