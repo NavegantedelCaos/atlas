@@ -236,6 +236,24 @@ body.pie #b-voz { bottom: calc(var(--seguro-abajo) + 184px); } /* encima de las 
   border: 2px solid var(--acento); font: 600 14px 'IBM Plex Mono', monospace; }
 #p-asistente { bottom: auto; max-height: calc(100vh - var(--seguro-arriba) - var(--seguro-abajo) - 200px); } /* deja ver el mapa y las marcas */
 
+/* Menú de capas */
+.lista.capas li.capas-grupo { cursor: default; padding: 14px 4px 6px; font-size: 10px; letter-spacing: 0.3em; color: var(--tenue); border-bottom: 1px solid var(--linea); }
+.lista.capas li.capa { display: flex; gap: 12px; align-items: center; }
+.lista.capas li.capa .interr { flex: none; width: 34px; height: 18px; border: 1px solid var(--borde-boton); position: relative; }
+.lista.capas li.capa .interr i { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; background: var(--tenue); transition: left 0.15s; }
+.lista.capas li.capa.activa .interr { border-color: var(--acento); }
+.lista.capas li.capa.activa .interr i { left: 18px; background: var(--acento); }
+.lista.capas li.capa.activa b { color: var(--acento); }
+.lista.capas li.capa.pronto { cursor: default; opacity: 0.55; }
+/* Ficha al tocar un elemento de una capa */
+#capa-info { position: fixed; z-index: 12; left: 10px; right: 70px; bottom: calc(var(--seguro-abajo) + 96px); padding: 12px 14px;
+  background: var(--panel); border: 1px solid var(--aviso); }
+#capa-info b { display: block; color: var(--aviso); letter-spacing: 0.2em; font-size: 11px; font-weight: 500; margin-bottom: 6px; }
+#capa-info p { color: var(--fuerte); font-size: 13px; line-height: 1.45; }
+#capa-info small { display: block; margin-top: 8px; font-size: 9px; letter-spacing: 0.2em; color: var(--tenue); }
+#capa-info img { display: block; width: 100%; max-height: 38vh; object-fit: contain; background: #000; margin-bottom: 8px; border: 1px solid var(--linea); }
+body[data-modo="nocturno"] #capa-info img { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(3) brightness(0.55); }
+
 /* Punto de una capa de Cortex (se configuran en ONIX) */
 .maplibregl-popup-content { background: var(--panel); border: 1px solid var(--linea); border-radius: 0; color: var(--texto); font-family: var(--mono); padding: 10px 26px 10px 12px; }
 .maplibregl-popup-tip { border-top-color: var(--linea) !important; border-bottom-color: var(--linea) !important; }

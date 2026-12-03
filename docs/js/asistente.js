@@ -7,6 +7,7 @@ import { Escucha } from './nativo.js';
 import * as voz from './voz.js';
 import { CATEGORIAS, COMBUSTIBLES, sinTildes, buscar } from './sitios.js';
 import { formatoDistancia } from './geo.js';
+import { prevision, textoPrevision } from './tiempo.js';
 
 let X = null; // contexto que da app.js: { map, A, guardarAjustes, pos, ruta, destino, aPie, irA, terminarRuta, decir, aviso, abrirPanel, cerrarPaneles }
 let escuchando = false, ultimos = [], marcas = [], historial = [], esperandoEleccion = false;
@@ -111,6 +112,8 @@ export function interpretar(textoOriginal, contexto = {}) {
     if (/mas cerca/.test(t)) return { accion: 'elegir', etiqueta: 'más cerca' };
     if (/^(si|vale|vamos|venga|adelante|ok|okay|esa|ese|la mejor|perfecto|dale|correcto)\b/.test(t)) return { accion: 'elegir', indice: 0 };
   }
+  const tiempo = interpretarTiempo(t);
+  if (tiempo) return tiempo;
   if (RE.terminar.test(t)) return { accion: 'terminar' };
   if (RE.cancelar.test(t)) return { accion: 'cancelar' };
   const cat = Object.keys(CATEGORIAS).find((k) => CATEGORIAS[k].re.test(t));
@@ -128,11 +131,34 @@ export function interpretar(textoOriginal, contexto = {}) {
   return { accion: 'buscar', cat, nombre: marca, donde, combustible: combustibleDe(t), prioridad, claro: restos.length === 0, restos };
 }
 
+// «¿Qué tiempo va a hacer?», «¿va a llover mañana en Burgos?», «el tiempo en el destino», «avisos».
+const TIEMPO = /\b(tiempo|clima|llov\w*|lluvia|llueve|temperatura|grados|calor|frio|nev\w*|nieve|viento|tormenta|prevision|pronostico|meteo\w*|avisos? (meteorologic\w*|de aemet|amarillo|naranja|rojo)|aemet|chubascos?|granizo|niebla)\b/;
+const NO_TIEMPO = /cuanto tiempo|tiempo (de llegada|que (falta|queda)|estimado|de viaje|hasta)|a tiempo|hace tiempo/;
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+export function interpretarTiempo(t) {
+  if (!TIEMPO.test(t) || NO_TIEMPO.test(t)) return null;
+  let dia = 0;
+  if (/pasado manana/.test(t)) dia = 2;
+  else if (/\bmanana\b/.test(t) && !/(esta|por la) manana/.test(t)) dia = 1;
+  else if (/fin de semana|finde/.test(t)) dia = (6 - new Date().getDay() + 7) % 7;
+  else { const d = DIAS_SEMANA.findIndex((x) => new RegExp(`\\b(el )?${x}\\b`).test(t)); if (d >= 0) dia = (d - new Date().getDay() + 7) % 7; }
+  let lugar = null;
+  if (/\b(destino|donde voy|a donde vamos|alli|al llegar|en la ruta|de camino|por el camino)\b/.test(t)) lugar = 'destino';
+  else {
+    const m = t.match(/\b(?:en|para|por)\s+(?!la ruta|el camino|el destino|la zona|aqui|esta|este|el fin|la tarde|la noche|la manana)(.+)$/);
+    if (m) {
+      const q = m[1].replace(/\b(hoy|manana|pasado manana|esta (tarde|noche|semana)|este fin de semana|el fin de semana|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|ahora|por favor|atlas)\b/g, '').replace(/\s+/g, ' ').trim();
+      if (q && !/^(el|la|los|las|aqui|zona|esta zona)$/.test(q)) lugar = q;
+    }
+  }
+  return { accion: 'tiempo', dia, lugar, avisos: /aviso|aemet|alerta/.test(t) };
+}
+
 // ───────────────── Gemini (nivel gratuito de Google AI Studio)
 const MODELOS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
 const INSTRUCCIONES = `Eres ATLAS 02 (se pronuncia «Atlas cero dos»), el asistente de voz de ATLAS, un navegador GPS para coche en España. Respondes SIEMPRE con un único objeto JSON, sin texto alrededor.
 Campos:
-- "accion": "buscar" (buscar sitios en el mapa), "ir" (navegar a un lugar concreto: ciudad, dirección, monumento), "base", "coche", "terminar" (quitar la ruta), "cancelar", "elegir" (el usuario elige un resultado de la lista anterior) o "responder" (pregunta general o charla).
+- "accion": "buscar" (buscar sitios en el mapa), "ir" (navegar a un lugar concreto: ciudad, dirección, monumento), "tiempo" (previsión meteorológica o avisos de AEMET: la app la consulta en Open-Meteo y AEMET, así que SÍ puedes dar el tiempo), "base", "coche", "terminar" (quitar la ruta), "cancelar", "elegir" (el usuario elige un resultado de la lista anterior) o "responder" (pregunta general o charla).
 - "categoria": para "buscar", una de: ${Object.keys(CATEGORIAS).join(', ')}. Si ninguna encaja, "otra" y rellena "filtros".
 - "filtros": lista opcional de etiquetas de OpenStreetMap para afinar, como [{"clave":"cuisine","valor":"pizza"}], [{"clave":"diet:vegetarian","valor":"yes|only"}] o [{"clave":"shop","valor":"bakery"}].
 - "nombre": marca o nombre concreto si lo pide (p. ej. "Repsol", "McDonald's"); si no, null.
@@ -140,6 +166,8 @@ Campos:
 - "combustible": "gasoleoA", "gasoleoPremium", "g95", "g98", "glp" o null.
 - "destino": para "ir", el lugar tal cual para buscarlo en el mapa.
 - "indice": para "elegir", posición en la lista empezando en 0.
+- "lugar": para "tiempo", la ciudad o sitio por el que pregunta; "destino" si pregunta por el destino o la ruta; null si es donde está.
+- "dia": para "tiempo", 0 = hoy, 1 = mañana, 2 = pasado mañana… (máximo 6).
 - "respuesta": para "responder", la respuesta hablada, breve (máximo 2 frases), en español de España, sin emojis ni símbolos. Nunca digas "continúe recto".
 Las indicaciones de conducción las da otra voz, ATLAS 01; tú eres ATLAS 02. El usuario siempre quiere lo más cercano y lo más barato. Si pide algo de comer barato, usa categoria "restaurante".`;
 
@@ -239,7 +267,7 @@ async function atender(texto) {
   }
   esperandoEleccion = false;
   if (!a) {
-    return hablar(clave ? 'No le he entendido.' : 'No le he entendido. Pruebe con: gasolinera, hotel, restaurante o llévame a, y el sitio. Para hablar libre, ponga la clave de Gemini en Ajustes.');
+    return hablar(clave ? 'No le he entendido.' : 'No le he entendido. Pruebe con: gasolinera, hotel, restaurante, el tiempo, o llévame a, y el sitio. Para hablar libre, ponga la clave de Gemini en Ajustes.');
   }
   switch (a.accion) {
     case 'cancelar': limpiar(); X.cerrarPaneles(); return hablar('Recibido.');
@@ -251,6 +279,7 @@ async function atender(texto) {
       if (!X.A.coche) return hablar('No tengo apuntado dónde está el coche.');
       X.irA({ nombre: 'COCHE', titulo: 'COCHE', coords: X.A.coche.coords, fijo: true }); return;
     case 'ir': return irDestino(a.destino);
+    case 'tiempo': return decirTiempo(a);
     case 'buscar': return buscarYOfrecer(a);
     default: return hablar('No le he entendido.');
   }
@@ -262,6 +291,7 @@ function deGemini(g, local) {
     case 'buscar': return { accion: 'buscar', cat: cat || 'otra', extra: Array.isArray(g.filtros) ? g.filtros : [], nombre: g.nombre || local?.nombre || null,
       donde: g.donde || local?.donde || null, prioridad: local?.prioridad || null, combustible: COMBUSTIBLES[g.combustible] ? g.combustible : local?.combustible || null };
     case 'ir': return { accion: 'ir', destino: g.destino };
+    case 'tiempo': return { accion: 'tiempo', lugar: g.lugar || null, dia: Math.min(6, Math.max(0, +g.dia || 0)), avisos: local?.avisos };
     case 'elegir': return { accion: 'elegir', indice: +g.indice || 0 };
     case 'base': case 'coche': case 'terminar': case 'cancelar': return { accion: g.accion, nombre: g.nombre };
     default: return { accion: 'responder', respuesta: g.respuesta };
@@ -288,6 +318,48 @@ async function irDestino(q) {
     const titulo = p.name || [p.street, p.housenumber].filter(Boolean).join(' ') || q;
     X.irA({ nombre: [titulo, p.city].filter(Boolean).join(', '), titulo, detalle: [p.city, p.state].filter(Boolean).join(' · '), coords: f.geometry.coordinates });
   } catch { ponerEstado(''); hablar('Sin conexión con el buscador.'); }
+}
+
+// ───────────────── El tiempo (Open-Meteo) y los avisos de AEMET
+async function decirTiempo(a) {
+  ponerEstado('pensando');
+  let punto = null, nombre = '';
+  try {
+    if (a.lugar === 'destino') {
+      const d = X.destino();
+      if (!d) { ponerEstado(''); return hablar('No hay ruta activa. ¿De qué sitio quiere el tiempo?'); }
+      punto = d.coords; nombre = 'En ' + (d.titulo || d.nombre || 'el destino').split(',')[0];
+    } else if (a.lugar) {
+      const c = X.pos() || X.map.getCenter().toArray();
+      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(a.lugar)}&limit=1&lang=default&lat=${c[1].toFixed(3)}&lon=${c[0].toFixed(3)}`);
+      const f = (await r.json()).features?.[0];
+      if (!f) { ponerEstado(''); return hablar(`No encuentro ${a.lugar}.`); }
+      punto = f.geometry.coordinates; nombre = 'En ' + (f.properties.name || a.lugar);
+    } else {
+      punto = X.pos() || X.map.getCenter().toArray(); nombre = X.pos() ? 'Aquí' : '';
+    }
+    const [d, avisos] = await Promise.all([prevision(punto), (X.avisosEn ? X.avisosEn(punto) : Promise.resolve([])).catch(() => [])]);
+    ponerEstado('');
+    // Avisos de AEMET del día que se pregunta.
+    const inicioDia = new Date(); inicioDia.setHours(0, 0, 0, 0); inicioDia.setDate(inicioDia.getDate() + (a.dia || 0));
+    const finDia = inicioDia.getTime() + 24 * 3600e3;
+    const delDia = avisos.filter((x) => (!x.inicio || x.inicio < finDia) && (!x.fin || x.fin > inicioDia.getTime()));
+    const textoAvisos = delDia.length ? ' ' + [...new Set(delDia.sort((p, q) => q.nivel - p.nivel).map((x) => x.texto))].slice(0, 3).join(' ') : a.avisos ? ' Sin avisos de AEMET.' : '';
+    let texto = textoPrevision(d, a.dia || 0, nombre) + textoAvisos;
+    // Con ruta y pregunta por aquí: también el destino, en una frase.
+    if (!a.lugar && X.ruta() && X.destino() && !a.dia) {
+      try {
+        const dd = await prevision(X.destino().coords);
+        texto += ` En el destino, ${textoPrevision(dd, 0).replace(/^Ahora .*?\. /, '').replace(/^hoy: /, '')}`;
+      } catch {}
+    }
+    mostrarRespuesta(texto);
+    $('as-nota').textContent = 'Previsión: Open-Meteo. Avisos: AEMET vía Meteoalarm.';
+    return hablar(texto);
+  } catch (e) {
+    ponerEstado(''); console.warn(e);
+    return hablar('No puedo consultar el tiempo ahora: sin conexión.');
+  }
 }
 
 // Precio hablado: 1,459 → «1 euro 46».

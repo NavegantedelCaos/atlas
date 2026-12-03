@@ -17,7 +17,7 @@ let voces = [];
 let cola = [];
 let hablando = false;
 let guardia = null;
-let opciones = { activa: true, estilo: 'radio', nombre: '' };
+let opciones = { activa: true, estilo: 'radio', nombre: '', vozAlertas: '', alertas: true };
 
 export function configurar(o) { opciones = { ...opciones, ...o }; }
 
@@ -91,6 +91,7 @@ export function pitido(veces = 2, frec = 880) {
 export function decir(mensaje, urgente = false, asistente = false) {
   if (!opciones.activa || !mensaje) return;
   const m = typeof mensaje === 'string' ? { texto: mensaje } : mensaje;
+  if (asistente === 'alerta') return alerta(m.texto, urgente);
   const el = asistente && eleven.activa() && !!m.texto;
   const grabado = !el && usarGrabadas() && m.clips?.length;
   if (!el && !grabado && !hayVozSistema()) return;
@@ -115,6 +116,7 @@ function siguiente() {
   const item = cola.shift();
   if (!item) return;
   hablando = true;
+  if (item.alerta) return reproducirAlerta(item);
   if (item.eleven) return reproducirEleven(item);
   if (item.clips) return reproducir(item.clips);
   hablarSistema(item.texto);
@@ -139,6 +141,57 @@ function hablarSistema(texto) {
   u.onend = u.onerror = fin; // y si el sistema no avisa del final, la guardia evita que la cola se atasque
   if (radio) { abrirCanal(); setTimeout(() => speechSynthesis.speak(u), 170); }
   else speechSynthesis.speak(u);
+}
+
+// ───────────────── Voz de alertas («Comandante, …»)
+// Tercera voz, distinta de ATLAS 01 (navegación) y ATLAS 02 (asistente): avisos meteorológicos y, más
+// adelante, del resto de capas. Suena con un tono de alerta propio. Con ElevenLabs usa la voz elegida
+// para alertas; sin ella, la voz del móvil más grave y pausada.
+export function alerta(texto, urgente = false) {
+  if (!opciones.activa || !opciones.alertas || !texto) return;
+  const t = /^comandante\b/i.test(texto) ? texto : 'Comandante, ' + texto.charAt(0).toLowerCase() + texto.slice(1);
+  if (urgente) { cola = []; parar(); terminar(false); }
+  // Una alerta no corta una indicación de conducción: espera su turno, pero va delante de lo demás.
+  const i = cola.findIndex((x) => !x.alerta);
+  cola.splice(i < 0 ? cola.length : i, 0, { texto: t, alerta: true });
+  if (!hablando) siguiente();
+}
+
+// Tono de alerta: dos notas descendentes, dos veces.
+function tonoAlerta(c) {
+  const t = c.currentTime + 0.02;
+  for (let i = 0; i < 2; i++) { tono(c, t + i * 0.36, 988, 0.15, 0.09, 'triangle'); tono(c, t + i * 0.36 + 0.17, 740, 0.15, 0.09, 'triangle'); }
+  return 0.75;
+}
+
+async function reproducirAlerta(item) {
+  const c = audio(), mio = ++turno;
+  const espera = c ? tonoAlerta(c) : 0;
+  const vozId = opciones.vozAlertas;
+  if (c && vozId && eleven.activa(vozId)) {
+    try {
+      const datos = await eleven.audio(item.texto, 7000, vozId);
+      if (mio !== turno) return;
+      const b = await c.decodeAudioData(datos);
+      if (mio !== turno) return;
+      const f = c.createBufferSource(); f.buffer = b;
+      f.connect(c.destination);
+      f.start(Math.max(c.currentTime, c.currentTime + espera - 0.1)); sonando.push(f);
+      guardia = setTimeout(() => { if (mio === turno) { sonando = []; terminar(true); } }, (b.duration + espera + 0.1) * 1000);
+      return;
+    } catch (e) { console.warn('Alertas (ElevenLabs):', e.message); if (mio !== turno) return; }
+  }
+  // Voz del móvil, más grave y pausada que las otras dos.
+  setTimeout(() => {
+    if (mio !== turno || !hayVozSistema()) return mio === turno && terminar(true);
+    const fin = () => { if (mio === turno) terminar(true); };
+    guardia = setTimeout(fin, 2500 + item.texto.length * 120);
+    if (TTS) { TTS.speak({ text: item.texto, lang: 'es-ES', rate: 0.88, pitch: 0.6, volume: 1, category: 'playback' }).then(fin, fin); return; }
+    const u = new SpeechSynthesisUtterance(item.texto);
+    u.lang = 'es-ES'; const v = elegirVoz(); if (v) u.voice = v;
+    u.rate = 0.92; u.pitch = 0.55; u.onend = u.onerror = fin;
+    speechSynthesis.speak(u);
+  }, espera * 1000);
 }
 
 // Filtro de radio sobre una voz grabada o generada: banda estrecha de walkie, un poco de saturación y ruido.
