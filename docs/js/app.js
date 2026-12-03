@@ -861,7 +861,8 @@ ponerPerfil(aPie ? 'pie' : 'coche', false);
   mantenerEncendida(); // al abrirse sola (rutina del Bluetooth) nadie toca la pantalla
   await registro.recuperar(); pintarRec();
   sincronizar();
-  arrancarGPS();
+  // En la vista previa de ONIX (PC sin GPS) no se pide la ubicación: solo se enseña el mapa con las capas.
+  if (vistaOnix) { $('st-gps').textContent = 'VISTA PREVIA · ONIX'; $('st-gps').className = 'st ok'; } else arrancarGPS();
   if (!nativa && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (params.get('destino')) irDesdeEnlace(params.get('destino'));
   // Compartido desde otra app: en Android con el plugin Enlace; en la web instalada, por share_target.
