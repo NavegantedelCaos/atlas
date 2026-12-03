@@ -9,13 +9,14 @@ let bloqueadaHasta = 0; // tras un error de cupo o de clave, no se reintenta dur
 const memoria = new Map();
 
 export function configurar(o) { cfg = { ...cfg, ...o }; bloqueadaHasta = 0; }
-export const activa = () => !!(cfg.clave && cfg.vozId) && Date.now() > bloqueadaHasta;
+export const activa = (vozId = cfg.vozId) => !!(cfg.clave && vozId) && Date.now() > bloqueadaHasta;
 
-const claveCache = (texto) => `el:${cfg.vozId}:${cfg.modelo}:${cfg.velocidad}:${texto.trim().toLowerCase()}`;
+const claveCache = (texto, vozId) => `el:${vozId}:${cfg.modelo}:${cfg.velocidad}:${texto.trim().toLowerCase()}`;
 
 // Devuelve el MP3 de la frase (ArrayBuffer), de la caché o pidiéndolo a ElevenLabs.
-export async function audio(texto, espera = 7000) {
-  const k = claveCache(texto);
+// vozId: otra voz de la cuenta (la de alertas); por defecto, la del asistente.
+export async function audio(texto, espera = 7000, vozId = cfg.vozId) {
+  const k = claveCache(texto, vozId);
   if (memoria.has(k)) return memoria.get(k).slice(0);
   const guardado = await kvLeer(k).catch(() => null);
   if (guardado) { memoria.set(k, guardado); return guardado.slice(0); }
@@ -23,7 +24,7 @@ export async function audio(texto, espera = 7000) {
   const t = setTimeout(() => ctl.abort(), espera);
   let r;
   try {
-    r = await fetch(`${API}text-to-speech/${encodeURIComponent(cfg.vozId)}?output_format=mp3_44100_64`, {
+    r = await fetch(`${API}text-to-speech/${encodeURIComponent(vozId)}?output_format=mp3_44100_64`, {
       method: 'POST', signal: ctl.signal,
       headers: { 'xi-api-key': cfg.clave, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
       body: JSON.stringify({ text: texto, model_id: cfg.modelo, language_code: cfg.modelo === 'eleven_multilingual_v2' ? undefined : 'es',
