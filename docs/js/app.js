@@ -16,6 +16,7 @@ import * as asistente from './asistente.js';
 
 const $ = (id) => document.getElementById(id);
 const A = ajustes();
+registro.ponerUsuario(A.usuario);
 const params = new URLSearchParams(location.search);
 // La dirección del PC puede venir en el enlace (?pc=…) para configurarlo en un toque.
 if (params.get('pc')) { A.pc = params.get('pc'); guardarAjustes(A); }
@@ -654,7 +655,7 @@ async function pintarViajes() {
       li.appendChild(x);
     }
     // (con el botón BORRAR añadido, el span ya no es el último hijo: se busca por posición)
-    li.querySelector('b + span').textContent = `${v.resumen.km.toFixed(1).replace('.', ',')} km · ${v.resumen.minutos} min · media ${v.resumen.vmedia} km/h · ${v.radares.length} radares`;
+    li.querySelector('b + span').textContent = `${v.usuario || A.usuario || '¿?'} · ${v.resumen.km.toFixed(1).replace('.', ',')} km · ${v.resumen.minutos} min · media ${v.resumen.vmedia} km/h · ${v.radares.length} radares`;
     ul.appendChild(li);
   }
 }
@@ -665,9 +666,11 @@ async function sincronizar(manual = false) {
   try {
     actualizarCapas(manual);
     const r = await registro.sincronizar(A.pc);
-    $('st-cortex').textContent = r.pendientes ? `CORTEX ${r.pendientes}↑` : A.pc ? 'CORTEX ✓' : 'CORTEX —';
+    $('st-cortex').textContent = r.error === 'sin usuario' ? 'CORTEX ¿QUIÉN?' : r.pendientes ? `CORTEX ${r.pendientes}↑` : A.pc ? 'CORTEX ✓' : 'CORTEX —';
     $('st-cortex').className = 'st ' + (!r.pendientes && A.pc && !r.error ? 'ok' : '');
-    if (manual) $('sync-msg').textContent = r.error === 'sin PC configurado' ? 'Para enviar a Cortex, pon la dirección de tu PC en Ajustes (y deja el PC encendido con el servidor de ATLAS).' : r.error ? `No se pudo enviar: ${r.error}` : `Enviados ${r.enviados}. Pendientes ${r.pendientes}.`;
+    if (manual) $('sync-msg').textContent = r.error === 'sin PC configurado' ? 'Para enviar a Cortex, pon la dirección de tu PC en Ajustes (y deja el PC encendido con el servidor de ATLAS).'
+      : r.error === 'sin usuario' ? 'Pon tu usuario en Ajustes (por ejemplo CRV003). Los recorridos se guardan en el móvil y se envían en cuanto lo pongas.'
+      : r.error ? `No se pudo enviar: ${r.error}` : `Enviados ${r.enviados}. Pendientes ${r.pendientes}.`;
     if (r.enviados) { aviso(`${r.enviados} recorrido(s) guardado(s) en Cortex`); pintarViajes(); }
   } finally { sincronizando = false; }
 }
@@ -763,7 +766,7 @@ function pintarAjustes() {
   pintarEleven();
   document.querySelectorAll('#aj-combustible button').forEach((b) => b.classList.toggle('activo', b.dataset.v === (A.combustible || 'gasoleoA')));
   infoApp();
-  $('aj-pc').value = A.pc; $('aj-voz').checked = A.voz; $('aj-radares').checked = A.radares; $('aj-auto').checked = A.autoRegistro;
+  $('aj-pc').value = A.pc; $('aj-usuario').value = A.usuario || ''; $('aj-voz').checked = A.voz; $('aj-radares').checked = A.radares; $('aj-auto').checked = A.autoRegistro;
   document.querySelectorAll('#aj-modo button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.modo));
   document.querySelectorAll('#aj-estilo-voz button').forEach((b) => b.classList.toggle('activo', b.dataset.v === A.estiloVoz));
   const sel = $('aj-nombre-voz'), nombres = voz.listaVoces();
@@ -775,6 +778,22 @@ function pintarAjustes() {
   $('aj-radares-info').textContent = `${radares.lista.length.toLocaleString('es-ES')} radares fijos · actualizados ${radares.fecha ? new Date(radares.fecha).toLocaleDateString('es-ES') : '—'}`;
 }
 $('aj-pc').onchange = (e) => { A.pc = e.target.value.trim(); guardarAjustes(A); };
+// Usuario: el código de quien conduce. Va en cada recorrido; el PC solo acepta usuarios dados de alta.
+$('aj-usuario').onchange = (e) => {
+  A.usuario = registro.codigoUsuario(e.target.value); e.target.value = A.usuario; guardarAjustes(A);
+  registro.ponerUsuario(A.usuario); comprobarUsuario(); sincronizar(true);
+};
+async function comprobarUsuario() {
+  const m = $('aj-usuario-msg'), pc = A.pc || (servidaPorPC ? location.origin : '');
+  if (!pc) { m.textContent = A.usuario ? `Usuario ${A.usuario}. Falta la dirección del PC para comprobarlo.` : ''; return; }
+  try {
+    const j = await (await fetch(pc.replace(/\/$/, '') + '/api/usuarios')).json();
+    const dl = $('aj-usuarios'); dl.innerHTML = '';
+    for (const u of j.usuarios || []) { const o = document.createElement('option'); o.value = u.id; o.label = u.nombre || u.id; dl.appendChild(o); }
+    const yo = (j.usuarios || []).find((u) => u.id === A.usuario);
+    m.textContent = !A.usuario ? `Elige tu usuario: ${(j.usuarios || []).map((u) => u.id).join(', ')}.` : yo ? `${yo.id}${yo.nombre ? ' · ' + yo.nombre : ''}: tus recorridos se guardan en Recorridos/${yo.id}, por año y mes.` : `${A.usuario} no está dado de alta en el PC. Los recorridos esperan en el móvil.`;
+  } catch { m.textContent = A.usuario ? `Usuario ${A.usuario} (sin comprobar: no llega al PC).` : ''; }
+}
 $('aj-voz').onchange = (e) => { A.voz = e.target.checked; guardarAjustes(A); voz.configurar({ activa: A.voz }); if (A.voz) decir(voz.mensaje('activada')); };
 $('aj-estilo-voz').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; A.estiloVoz = v; guardarAjustes(A); voz.configurar({ estilo: v }); pintarAjustes(); decir(voz.mensaje('activada'), true); };
 $('aj-nombre-voz').onchange = (e) => { A.nombreVoz = e.target.value; guardarAjustes(A); voz.configurar({ nombre: A.nombreVoz }); decir(voz.mensaje('activada'), true); };
@@ -832,6 +851,7 @@ $('aj-probar').onclick = async () => {
   try {
     const r = await fetch(A.pc.replace(/\/$/, '') + '/api/estado'); const j = await r.json();
     m.textContent = j.ok ? `Conectado con ${j.nombre} en el PC. Recorridos en «${j.carpeta}».` : 'Respuesta extraña del PC';
+    comprobarUsuario();
     sincronizar(true);
   } catch { m.textContent = 'No llega al PC. ¿Está encendido, con el servidor de ATLAS y Tailscale activos?'; }
 };
@@ -913,6 +933,7 @@ ponerPerfil(aPie ? 'pie' : 'coche', false);
   if (vistaOnix || (!A.pc && servidaPorPC)) map.isStyleLoaded() ? actualizarCapas(true) : map.once('load', () => actualizarCapas(true));
   mantenerEncendida(); // al abrirse sola (rutina del Bluetooth) nadie toca la pantalla
   await registro.recuperar(); pintarRec();
+  if (!A.usuario && !vistaOnix) setTimeout(() => !A.usuario && aviso('Pon tu usuario en Ajustes (p. ej. CRV003) para guardar tus recorridos'), 4000);
   sincronizar();
   // En la vista previa de ONIX no se usa el GPS del PC: se enseña dónde está el móvil (posición que manda al servidor).
   if (vistaOnix) { seguirMovil(); setInterval(seguirMovil, 3000); } else arrancarGPS();

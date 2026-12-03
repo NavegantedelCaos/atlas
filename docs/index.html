@@ -172,6 +172,11 @@
   </label>
   <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
   <p id="aj-pc-msg" class="nota"></p>
+  <label class="campo">USUARIO (QUIÉN CONDUCE)
+    <input id="aj-usuario" type="text" list="aj-usuarios" placeholder="Tu código, por ejemplo CRV003" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  </label>
+  <datalist id="aj-usuarios"></datalist>
+  <p id="aj-usuario-msg" class="nota">Cada recorrido se guarda con este usuario, en Cortex › Recorridos › usuario › año › mes.</p>
   <div class="sub">ATLAS 01 · VOZ DE NAVEGACIÓN</div>
   <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz de navegación (ATLAS 01)</span></label>
   <div class="sub">ESTILO DE VOZ</div>
