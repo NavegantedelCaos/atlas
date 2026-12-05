@@ -178,18 +178,43 @@
 <!-- Panel: ajustes -->
 <section id="p-ajustes" class="panel oculto">
   <div class="cab"><span>AJUSTES</span><button class="cerrar" data-cerrar>✕</button></div>
-  <label class="campo">DIRECCIÓN DEL PC (CORTEX)
-    <input id="aj-pc" type="url" placeholder="https://tu-pc.tu-red.ts.net:8443" autocomplete="off">
-  </label>
-  <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
-  <p id="aj-pc-msg" class="nota"></p>
   <label class="campo">USUARIO (QUIÉN CONDUCE)
     <input id="aj-usuario" type="text" list="aj-usuarios" placeholder="Tu código, por ejemplo CRV003" autocomplete="off" autocapitalize="characters" spellcheck="false">
   </label>
   <datalist id="aj-usuarios"></datalist>
   <p id="aj-usuario-msg" class="nota">Cada recorrido se guarda con este usuario, en Cortex › Recorridos › usuario › año › mes.</p>
-  <div class="sub">ATLAS 01 · VOZ DE NAVEGACIÓN</div>
+  <label class="campo">DIRECCIÓN DEL PC (CORTEX)
+    <input id="aj-pc" type="url" placeholder="https://tu-pc.tu-red.ts.net:8443" autocomplete="off">
+  </label>
+  <div class="fila"><button id="aj-probar">PROBAR CONEXIÓN</button></div>
+  <p id="aj-pc-msg" class="nota"></p>
+  <div class="sub">DESPLAZAMIENTO</div>
+  <div class="segmentos sel-perfil"><button data-v="coche">COCHE</button><button data-v="pie">A PIE</button></div>
+  <div class="sub">AVISOS</div>
   <label class="interruptor"><input type="checkbox" id="aj-voz"><span>Voz de navegación (ATLAS 01)</span></label>
+  <label class="interruptor"><input type="checkbox" id="aj-radares"><span>Avisos de radar</span></label>
+  <label class="interruptor"><input type="checkbox" id="aj-alertas"><span>Alertas «Comandante…» (AEMET, DGT, incendios)</span></label>
+  <label class="interruptor"><input type="checkbox" id="aj-auto"><span>Registrar recorridos solo</span></label>
+  <div class="sub">COMBUSTIBLE (PRECIOS)</div>
+  <div class="segmentos" id="aj-combustible">
+    <button data-v="gasoleoA">DIÉSEL</button><button data-v="g95">95</button><button data-v="g98">98</button><button data-v="glp">GLP</button>
+  </div>
+  <div class="sub">MODO DE COLOR</div>
+  <div class="segmentos" id="aj-modo">
+    <button data-v="auto">AUTO</button><button data-v="tactico">TÁCTICO</button><button data-v="nocturno">NOCTURNO</button>
+  </div>
+  <div class="sub">BRILLO</div>
+  <div class="segmentos" id="aj-brillo">
+    <button data-v="1">100</button><button data-v="0.7">70</button><button data-v="0.45">45</button>
+  </div>
+  <div class="sub">APP</div>
+  <p id="aj-app-info" class="nota"></p>
+  <div class="fila"><button id="aj-app">BUSCAR ACTUALIZACIÓN</button></div>
+  <p class="nota">ATLAS busca versión nueva cada vez que arranca y la descarga sola; solo tienes que pulsar «Actualizar» en el aviso de Android.</p>
+
+  <details class="plegable">
+    <summary>VOCES Y CLAVES</summary>
+    <div class="sub">ATLAS 01 · VOZ DE NAVEGACIÓN</div>
   <div class="sub">ESTILO DE VOZ</div>
   <div class="segmentos" id="aj-estilo-voz">
     <button data-v="radio">RADIO</button><button data-v="normal">NORMAL</button>
@@ -215,8 +240,7 @@
   <div class="segmentos" id="aj-eleven-vel"><button data-v="0.8">LENTA</button><button data-v="0.9">NORMAL</button><button data-v="1">RÁPIDA</button></div>
   <div class="fila"><button id="aj-eleven-cargar">CARGAR VOCES</button><button id="aj-eleven-probar">PROBAR</button></div>
   <p id="aj-eleven-msg" class="nota">Con clave y voz, el asistente responde con ElevenLabs (las indicaciones de conducción no cambian) y guarda cada frase en el móvil para no gastar cupo. Sin conexión o sin cupo, usa la voz del móvil. Para usar una voz de la Voice Library, antes pulsa «Add to my voices» en ElevenLabs. AHORRO gasta la mitad de cupo.</p>
-  <div class="sub">VOZ DE ALERTAS · «COMANDANTE…»</div>
-  <label class="interruptor"><input type="checkbox" id="aj-alertas"><span>Alertas por voz: avisos de AEMET donde estás y en tu ruta; con ruta, también cortes y accidentes de la DGT e incendios cerca</span></label>
+    <div class="sub">VOZ DE ALERTAS · «COMANDANTE…»</div>
   <label class="interruptor"><input type="checkbox" id="aj-alertas-amarillas"><span>Incluir avisos amarillos (si no, solo naranja y rojo)</span></label>
   <label class="campo">VOZ DE ALERTAS
     <select id="aj-voz-alertas"><option value="">Voz del móvil (grave)</option></select>
@@ -226,24 +250,10 @@
     <input id="aj-firms" type="password" placeholder="Solo si la capa de incendios no carga" autocomplete="off" spellcheck="false">
   </label>
   <p class="nota">Es una voz distinta de ATLAS 01 y ATLAS 02, con su propio tono de aviso. Para usar una voz de ElevenLabs, pon la clave arriba y pulsa CARGAR VOCES: aparecerán también aquí.</p>
-  <div class="sub">COMBUSTIBLE (PRECIOS)</div>
-  <div class="segmentos" id="aj-combustible">
-    <button data-v="gasoleoA">DIÉSEL</button><button data-v="g95">95</button><button data-v="g98">98</button><button data-v="glp">GLP</button>
-  </div>
-  <label class="interruptor"><input type="checkbox" id="aj-radares"><span>Avisos de radar</span></label>
-  <label class="interruptor"><input type="checkbox" id="aj-auto"><span>Registrar recorridos solo</span></label>
-  <div class="sub">DESPLAZAMIENTO</div>
-  <div class="segmentos sel-perfil"><button data-v="coche">COCHE</button><button data-v="pie">A PIE</button></div>
-  <p class="nota">A pie: ruta peatonal, vista de águila o 3D (botón 2D/3D), waypoints WP1, WP2… y avisos por vibración. Izquierda: tres toques cortos. Derecha: dos largos. Al llegar al giro, el patrón se repite.</p>
-  <div class="fila"><button id="aj-vib-izq">VIBRAR IZQ</button><button id="aj-vib-dcha">VIBRAR DCHA</button></div>
-  <div class="sub">MODO DE COLOR</div>
-  <div class="segmentos" id="aj-modo">
-    <button data-v="auto">AUTO</button><button data-v="tactico">TÁCTICO</button><button data-v="nocturno">NOCTURNO</button>
-  </div>
-  <div class="sub">BRILLO</div>
-  <div class="segmentos" id="aj-brillo">
-    <button data-v="1">100</button><button data-v="0.7">70</button><button data-v="0.45">45</button>
-  </div>
+  </details>
+
+  <details class="plegable">
+    <summary>AVANZADO</summary>
   <div class="sub">CAPAS DE CORTEX</div>
   <p id="aj-capas-info" class="nota"></p>
   <p class="nota">Se eligen en ONIX, pestaña ATLAS. El móvil las recoge del PC al sincronizar (cada 10 min) o con este botón.</p>
@@ -251,12 +261,13 @@
   <div class="sub">RADARES</div>
   <p id="aj-radares-info" class="nota"></p>
   <div class="fila"><button id="aj-actualizar">ACTUALIZAR AHORA</button></div>
-  <div class="sub">APP</div>
-  <p id="aj-app-info" class="nota"></p>
-  <div class="fila"><button id="aj-app">ACTUALIZAR ATLAS</button></div>
-  <div class="sub">PRUEBAS</div>
-  <div class="fila"><button id="aj-simular">SIMULAR CONDUCCIÓN</button></div>
+    <div class="sub">VIBRACIÓN A PIE</div>
+    <p class="nota">Izquierda: tres toques cortos. Derecha: dos largos.</p>
+    <div class="fila"><button id="aj-vib-izq">VIBRAR IZQ</button><button id="aj-vib-dcha">VIBRAR DCHA</button></div>
+    <div class="sub">PRUEBAS</div>
+    <div class="fila"><button id="aj-simular">SIMULAR CONDUCCIÓN</button></div>
   <p class="nota">Mapas y rutas: © OpenStreetMap, OpenFreeMap, OSRM y Photon. Radares: OpenStreetMap (ODbL). Los radares móviles no están incluidos. Tiempo: Open-Meteo. Radar de lluvia: RainViewer. Avisos: AEMET vía Meteoalarm (EUMETNET). Incendios: NASA FIRMS. Terremotos: USGS. Tráfico y cámaras: DGT (CC BY). Satélite: Esri, EOX Sentinel-2 cloudless (Copernicus), NASA GIBS.</p>
+  </details>
 </section>
 
 <div id="toast" class="oculto"></div>

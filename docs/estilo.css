@@ -144,6 +144,13 @@ body.sigilo #radar { z-index: 7; }
   color: var(--fuerte); font: inherit; font-size: 16px; padding: 14px 12px; outline: none; letter-spacing: 0.02em; }
 .panel input:focus { border-color: var(--acento); }
 .sub { font-size: 10px; letter-spacing: 0.3em; color: var(--tenue); margin-top: 8px; }
+.plegable { border: 1px solid var(--linea); margin-top: 8px; }
+.plegable > summary { list-style: none; cursor: pointer; padding: 14px 12px; letter-spacing: 0.3em; font-size: 11px; color: var(--fuerte); }
+.plegable > summary::-webkit-details-marker { display: none; }
+.plegable > summary::after { content: '+'; float: right; color: var(--acento); }
+.plegable[open] > summary::after { content: '−'; }
+.plegable[open] { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
+.plegable[open] > summary { margin: 0 -12px; border-bottom: 1px solid var(--linea); }
 .lista { list-style: none; display: flex; flex-direction: column; }
 .lista li { padding: 12px 4px; border-bottom: 1px solid var(--linea); cursor: pointer; }
 .lista li b { display: block; color: var(--fuerte); font-weight: 500; font-size: 14px; }
