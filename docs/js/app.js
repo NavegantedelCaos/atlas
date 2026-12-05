@@ -892,16 +892,27 @@ $('aj-app').onclick = async () => {
     info.textContent = e?.message || 'No se pudo actualizar';
   } finally { b.disabled = false; }
 };
-// Al arrancar (como mucho cada 6 h): si hay versión nueva, se avisa.
-if (nativa && Date.now() - (A.ultimaComprobacion || 0) > 6 * 3600e3) {
-  setTimeout(async () => {
-    try {
-      const c = await actualizacion.comprobar();
-      A.ultimaComprobacion = Date.now(); guardarAjustes(A);
-      if (c.nueva) aviso(`Hay una versión nueva de ATLAS (v${c.ultima.nombre}): Ajustes › ACTUALIZAR ATLAS`);
-    } catch {}
-  }, 8000);
+// Autoactualización: al arrancar (y al volver a la app tras un rato) busca versión nueva y, si la hay,
+// la descarga sola y abre el instalador de Android (basta con pulsar «Actualizar»). Nunca con ruta en marcha.
+let autoEnCurso = false;
+async function autoActualizar() {
+  if (!nativa || vistaOnix || autoEnCurso || ruta || simulador) return;
+  if (Date.now() - (A.ultimaComprobacion || 0) < 30 * 60e3) return;
+  autoEnCurso = true;
+  try {
+    const c = await actualizacion.comprobar();
+    if (!c.ultima) return; // sin conexión: se reintenta en el próximo arranque
+    A.ultimaComprobacion = Date.now(); guardarAjustes(A);
+    if (!c.nueva || ruta) return;
+    aviso(`Descargando ATLAS v${c.ultima.nombre}…`);
+    await actualizacion.instalar(c.ultima);
+    aviso(`Pulsa «Actualizar» para instalar ATLAS v${c.ultima.nombre}`);
+  } catch (e) {
+    aviso(e?.code === 'PERMISO' ? 'Permite «Instalar apps desconocidas» para ATLAS y la próxima vez se actualizará sola' : 'No se pudo descargar la actualización');
+  } finally { autoEnCurso = false; }
 }
+setTimeout(autoActualizar, 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(autoActualizar, 2000); });
 
 $('aj-simular').onclick = () => { cerrarPaneles(); simulador ? pararSimulador() : simular(); };
 
